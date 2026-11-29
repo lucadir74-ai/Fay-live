@@ -361,7 +361,7 @@
            user-select:text;-webkit-user-select:text;word-break:break-word"></div>
       <button id="mailCopia" hidden style="width:100%;margin-bottom:12px;font-size:15px;padding:12px;border-radius:10px;
               border:1px solid #3a3f47;background:transparent;color:#ddd">Copia il messaggio</button>
-      <input id="mailInput" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false"
+      <input id="mailInput" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"
              placeholder="nome@email.com"
              style="width:100%;box-sizing:border-box;font-size:22px;padding:16px 14px;border-radius:12px;border:1px solid #3a3f47;background:#0c0e11;color:#fff">
       <div id="mailChips"></div>
@@ -512,6 +512,26 @@
   </div>
 
 <script>
+/* Niente suggerimenti del browser nelle caselle: Chrome apriva una tendina bianca con
+   quello che si era scritto le volte prima (sigla, nome sede, email…) e a volte copriva
+   i tasti della finestra. autocomplete="off" su ogni casella, anche quelle create dopo. */
+(function noSuggerimenti(){
+  const TIPI = /^(text|search|email|number|tel|url|password|date)$/i;
+  const spegni = el => {
+    if(el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && TIPI.test(el.type || "text"))){
+      if(el.getAttribute("autocomplete") !== "off") el.setAttribute("autocomplete", "off");
+    }
+  };
+  const scorri = root => {
+    if(root.nodeType !== 1) return;
+    if(root.matches("input,textarea")) spegni(root);
+    root.querySelectorAll("input,textarea").forEach(spegni);
+  };
+  scorri(document.documentElement);
+  new MutationObserver(ms => { for(const m of ms) m.addedNodes.forEach(scorri); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+})();
+
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
 let sb = null;

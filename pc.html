@@ -1073,6 +1073,27 @@
 
 const $ = id => document.getElementById(id);
 
+/* Niente suggerimenti del browser nelle caselle: Chrome apriva una tendina bianca con
+   quello che si era scritto le volte prima (sigla, nome sede, email…) e a volte copriva
+   i tasti della finestra. autocomplete="off" su ogni casella, anche quelle create dopo. */
+(function noSuggerimenti(){
+  const TIPI = /^(text|search|email|number|tel|url|password|date)$/i;
+  const spegni = el => {
+    if(el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && TIPI.test(el.type || "text"))){
+      if(el.getAttribute("autocomplete") !== "off") el.setAttribute("autocomplete", "off");
+    }
+  };
+  const scorri = root => {
+    if(root.nodeType !== 1) return;
+    if(root.matches("input,textarea")) spegni(root);
+    root.querySelectorAll("input,textarea").forEach(spegni);
+  };
+  scorri(document.documentElement);
+  new MutationObserver(ms => { for(const m of ms) m.addedNodes.forEach(scorri); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+})();
+
+
 /* =====================================================================
    CLOUD — Supabase: sedi, servizi, rulli, foto sincronizzati tra postazioni
    Local-first: se il cloud non risponde, l'app lavora comunque e sincronizza
@@ -9043,7 +9064,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (3)";
+const VERSIONE = "29 nov 2026 (4)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
