@@ -8,6 +8,7 @@
 # Uso (da PowerShell nella cartella C:\App\Fay-live):
 #   .\strumenti\versioni.ps1                         elenco: versioni funzionanti + ultime modifiche
 #   .\strumenti\versioni.ps1 -Segna -Note "..."      segna la versione di ADESSO come funzionante
+#                                                    (oppure doppio clic su "Segna come funzionante.bat")
 #   .\strumenti\versioni.ps1 -Torna                  rimette le pagine dell'ultima versione funzionante
 #   .\strumenti\versioni.ps1 -Torna -A funzionante-2026-11-29     ...oppure di una a scelta
 # Dopo -Segna o -Torna (salvano gia' da soli il commit): GitHub Desktop -> Push origin.
@@ -19,7 +20,8 @@ param(
   [switch]$Segna,
   [switch]$Torna,
   [string]$A = '',
-  [string]$Note = ''
+  [string]$Note = '',
+  [switch]$Chiedi           # da "Segna come funzionante.bat": chiede a voce cosa e' stato provato
 )
 $ErrorActionPreference = 'Stop'
 $REPO = Split-Path $PSScriptRoot
@@ -54,6 +56,23 @@ if (($Segna -or $Torna) -and $sporchi) {
 }
 
 if ($Segna) {
+  # si segna solo una versione gia' pubblicata: quella che i PC prendono davvero dal sito
+  & $git fetch -q origin 2>$null
+  $avanti = 0; try { $avanti = [int](& $git rev-list --count origin/main..HEAD 2>$null) } catch { }
+  if ($avanti -gt 0) {
+    Write-Host "Ci sono $avanti modifiche salvate qui ma non ancora pubblicate." -ForegroundColor Yellow
+    Write-Host "Prima fai Push origin in GitHub Desktop, riapri Fay Live, provala, poi segnala."
+    exit 1
+  }
+  if ($Chiedi) {
+    Write-Host ""
+    Write-Host "Versione di adesso: $(Etichetta 'HEAD')" -ForegroundColor Cyan
+    Write-Host "(deve essere quella che compare in basso a destra in Fay Live)"
+    $Note = Read-Host "Cosa hai provato? (es. monitor sulla TV, stampa, chiusura)"
+    $ok = Read-Host "La segno come FUNZIONANTE? S/N"
+    if ($ok -notmatch '^[sS]') { Write-Host "Non segnata: non e' cambiato niente."; exit 0 }
+  }
+  $Note = ($Note -replace '\|', '/').Trim()
   $nome = 'funzionante-' + (Get-Date -Format 'yyyy-MM-dd')
   $n = 2; $base = $nome; $nomi = @(Funzionanti | ForEach-Object Nome)
   while ($nomi -contains $nome) { $nome = "$base-$n"; $n++ }
