@@ -32,7 +32,13 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
-### 29 nov 2026 (5) – da pubblicare
+### 29 nov 2026 (6) + programma 29 nov 2026 n.1 – da provare all'evento
+- **Spia del PC centrale:** se il programma è acceso ma la pagina ha la fila di Chrome piena, la fascia è **arancione** e dice "PC centrale acceso — pagina in attesa" (consiglio: F5 se dura più di un minuto). La fascia rossa "FERMO" compare solo se il programma è davvero spento. Il trucco: la domanda si rifà con l'altro nome dello stesso PC (127.0.0.1), che per Chrome è un'altra fila.
+- **Finestra nera (programma):** scrive ogni richiesta che dura più di 15 s (⏳), e quando finisce (✓) o viene abbandonata (✗). Se il blocco ricapita, lì c'è scritto cosa l'ha causato.
+- Provato su una copia di prova: con 8 richieste appese ne arrivano al programma solo 6 (limite di Chrome confermato). La pagina vecchia avrebbe detto "FERMO", questa dice "in attesa", torna normale appena la fila si libera e diventa rossa se il programma si spegne.
+- Il programma si aggiorna da solo sui portatili al primo avvio con internet.
+
+### 29 nov 2026 (5)
 - **Caselle:** Chrome non apre più la tendina bianca dei suggerimenti (sigla, sede, email…) che copriva i tasti. Anche su tablet e vetrina.
 - **Copie:** i tasti 1-5 scelgono solo il numero; la stampa parte con "Stampa N" o con Invio (prima un clic sul numero stampava subito).
 - Queste due correzioni erano state fatte dal telefono ma non erano mai entrate nella versione pubblicata.
@@ -49,4 +55,6 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 - **Barra rulli:** frecce ai lati al posto della barra di scorrimento (#3).
 
 ### Problemi ancora aperti
-- (da scrivere: quelli visti oggi sulla versione (4))
+- **29 nov, evento, circa 16:30 – PC centrale "FERMO" ma acceso.** Sulla pagina del centrale c'erano la fascia rossa "Il programma del PC centrale si è fermato" e "PC centrale FERMO". L'import era fermo a "salvataggio 2/26" e la finestra di stampa restava bianca (about:blank). La finestra nera però era aperta e continuava a scrivere (16:34). Riaprendo Fay Live risultava "già acceso".
+  Ipotesi: il programma era vivo ma le richieste della pagina restavano appese e intasavano il collegamento. Chrome tiene al massimo 6 richieste insieme verso lo stesso indirizzo, e lo stato, la stampa e l'import aspettavano tutti in coda. La causa precisa non è ancora trovata.
+- **Il centrale all'evento girava con la versione (2).** Senza internet all'avvio usa la copia salvata di pc.html ("sito non raggiungibile, uso la copia salvata"). Le correzioni (3), (4) e (5) arrivano solo riavviandolo con internet.

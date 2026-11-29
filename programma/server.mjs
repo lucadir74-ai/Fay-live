@@ -1362,6 +1362,41 @@ setInterval(() => {
 }, 2000).unref();
 const postazioniVive = () => [...postazioni].filter(([, p]) => p.viva && Date.now() - p.visto <= 10000).map(([ip, p]) => ({ ip, nome: p.nome }));
 
+/* ---------------- DIARIO DELLE RICHIESTE LENTE (29 nov) ----------------
+   All'evento del 29 nov la pagina del PC centrale diceva "PC centrale FERMO", la stampa
+   restava bianca e l'import era fermo, mentre questo programma era acceso. Chrome manda al
+   massimo 6 richieste insieme allo stesso indirizzo: se alcune restano appese, tutte le
+   altre aspettano in fila. Per sapere QUALI, ogni richiesta che dura più di 15 secondi si
+   scrive qui nella finestra nera (e quando finisce, dopo quanto), e /stato dice quante
+   richieste sono in corso. */
+const LENTA_MS = Number(process.env.FAY_LENTA_MS || 15000);
+const inCorso = new Map();           // numero -> { metodo, percorso, chi, inizio, detta }
+let numeroRichiesta = 0;
+const chiRichiesta = ip => (!ip || ip === "127.0.0.1" || ip === "::1") ? "questo PC"
+  : ((postazioni.get(ip) && postazioni.get(ip).nome) || "postazione") + " " + ip;
+function seguiRichiesta(req, res, url, ip) {
+  if (url.pathname === "/stato") return;
+  const n = ++numeroRichiesta;
+  const r = { metodo: req.method, percorso: decodeURIComponent(url.pathname).slice(0, 110), chi: chiRichiesta(ip), inizio: Date.now(), detta: false };
+  inCorso.set(n, r);
+  res.on("close", () => {
+    inCorso.delete(n);
+    if (r.detta) {
+      const s = Math.round((Date.now() - r.inizio) / 1000);
+      console.log(`  ${res.writableFinished ? "✓" : "✗"} ${oraBreve()} ${res.writableFinished ? "finita" : "INTERROTTA (chi l'aveva chiesta ha smesso di aspettare)"} dopo ${s} s: ${r.metodo} ${r.percorso}`);
+    }
+  });
+}
+setInterval(() => {
+  for (const r of inCorso.values()) if (!r.detta && Date.now() - r.inizio > LENTA_MS) {
+    r.detta = true;
+    console.log(`  ⏳ ${oraBreve()} richiesta lenta (${Math.round((Date.now() - r.inizio) / 1000)} s, ${inCorso.size} in corso): ${r.metodo} ${r.percorso} — da ${r.chi}`);
+  }
+}, 2000).unref();
+const richiesteInCorso = () => ({ n: inCorso.size,
+  lente: [...inCorso.values()].filter(r => Date.now() - r.inizio > LENTA_MS)
+          .map(r => ({ metodo: r.metodo, percorso: r.percorso, chi: r.chi, secondi: Math.round((Date.now() - r.inizio) / 1000) })) });
+
 /* ---------------- INVIO EMAIL (Filemail) DAL PC CENTRALE ----------------
    L'invio dei digitali lo fa il sito (/api/invia… su Vercel): scarica gli originali dal
    cloud e li passa a Filemail. Dal centrale la pagina chiedeva /api/invia a QUESTO PC, che
@@ -1428,7 +1463,8 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://centrale");
   if (process.env.FAY_LOG) res.on("finish", () => { if (res.statusCode >= 400) console.log("  [" + res.statusCode + "]", req.method, url.pathname + url.search); });
   { const ip = String(req.socket.remoteAddress || "").replace(/^::ffff:/, "");
-    if (ip && ip !== "127.0.0.1" && ip !== "::1" && !url.pathname.startsWith("/programma/")) vistaPostazione(ip, url); }
+    if (ip && ip !== "127.0.0.1" && ip !== "::1" && !url.pathname.startsWith("/programma/")) vistaPostazione(ip, url);
+    seguiRichiesta(req, res, url, ip); }
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Headers", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,HEAD,OPTIONS");
@@ -1444,7 +1480,8 @@ const server = http.createServer(async (req, res) => {
       cloud: statoCloud.online, ultimoContatto: statoCloud.ultimoContatto, postazioni: postazioniVive(),
       discoLiberoGB: discoLiberoGB(),
       daInviare: db.prepare("SELECT COUNT(*) AS n FROM da_inviare").get().n,
-      fileDaInviare: db.prepare("SELECT COUNT(*) AS n FROM file_da_inviare").get().n, avvisi: statoCloud.avvisi });
+      fileDaInviare: db.prepare("SELECT COUNT(*) AS n FROM file_da_inviare").get().n, avvisi: statoCloud.avvisi,
+      richieste: richiesteInCorso() });
     if (url.pathname === "/" ) { res.writeHead(302, { Location: "/pc.html" }); return res.end(); }
     if (url.pathname.startsWith("/lib/")) return serviFile(res, path.join(LIB, path.basename(url.pathname)));
     if (url.pathname.startsWith("/programma/")) return serviProgramma(res, decodeURIComponent(url.pathname.slice("/programma/".length)));

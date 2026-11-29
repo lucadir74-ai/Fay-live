@@ -9088,7 +9088,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (5)";
+const VERSIONE = "29 nov 2026 (6)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
@@ -9107,23 +9107,53 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
   const box=$("cavoState"), dot=$("cavoDot"), lab=$("cavoLabel"), ban=$("cavoBanner");
   if(!box || !ban) return;
   box.hidden = false;
-  let mancate = 0, giu = false, quantePrima = null, inCorso = false;
+  let mancate = 0, giu = false, quantePrima = null, inCorso = false, inCoda = false;
+  const ROSSO = ban.style.background || "#c62828";    // il colore normale della fascia (quella "in attesa" è arancione)
+  const chiediStato = async (base)=>{
+    const ac = new AbortController(); const t = setTimeout(()=>ac.abort(), 2500);
+    try{
+      const r = await fetch(base + "/stato?p=" + encodeURIComponent(nomePostazione()) + "&nc=" + Date.now(), {signal:ac.signal, cache:"no-store"});
+      return r.ok ? await r.json() : null;
+    }catch(_){ return null; }
+    finally{ clearTimeout(t); }
+  };
+  /* CODA PIENA O PROGRAMMA SPENTO? (29 nov) Chrome manda al massimo 6 richieste insieme allo
+     stesso indirizzo: se alcune restano appese, anche questa domanda resta in fila e sembrava
+     che il programma fosse spento (all'evento c'era scritto "finestra nera chiusa" con la
+     finestra nera aperta). Sul PC centrale si richiede allora allo stesso programma con l'altro
+     nome dello stesso PC (localhost ↔ 127.0.0.1), che per Chrome è un'altra fila: se lì
+     risponde, il programma è acceso ed è la pagina ad avere richieste ferme. */
+  const altroNome = !sonoIlCentrale ? null
+    : location.protocol + "//" + (location.hostname === "localhost" ? "127.0.0.1" : "localhost") + (location.port ? ":" + location.port : "");
   async function giro(){
     if(inCorso) return; inCorso = true;
-    let st = null;
-    try{
-      const ac = new AbortController(); const t = setTimeout(()=>ac.abort(), 2500);
-      try{
-        const r = await fetch("/stato?p=" + encodeURIComponent(nomePostazione()) + "&nc=" + Date.now(), {signal:ac.signal, cache:"no-store"});
-        if(r.ok) st = await r.json();
-      }finally{ clearTimeout(t); }
-    }catch(_){}
+    let st = await chiediStato(""), coda = false;
+    if(!st && altroNome){ st = await chiediStato(altroNome); coda = !!st; }
     inCorso = false;
+    // PAGINA IN FILA: il programma risponde solo sull'altro nome (due giri di fila, come per il "fermo")
+    if(coda){
+      if(++mancate < 2 || inCoda) return;
+      inCoda = true; giu = false;
+      const lente = (st.richieste && st.richieste.lente) || [];
+      console.warn("[spia] il programma del PC centrale è acceso, ma questa pagina ha richieste ferme in fila. In corso nel programma:",
+                   st.richieste ? st.richieste.n : "?", "· lente:", lente);
+      dot.style.background = "#e0a000";
+      lab.textContent = "PC centrale acceso — pagina in attesa";
+      box.title = "Il programma del PC centrale è acceso e risponde, ma questa pagina ha richieste ferme in fila." +
+        (lente.length ? "\nRichieste lente:\n" + lente.map(r=>`${r.metodo} ${r.percorso} (${r.secondi} s)`).join("\n") : "");
+      ban.style.background = "#b26a00";
+      ban.textContent = "⏳ Il PC centrale è acceso, ma questa pagina aspetta risposte che non arrivano. NON chiudere la finestra nera. " +
+        "Se dura più di un minuto, ricarica la pagina (F5). Cosa si è fermato è scritto nella finestra nera.";
+      ban.hidden = false;
+      return;
+    }
     if(st){
       mancate = 0;
-      if(giu){
-        giu = false; ban.hidden = true; quantePrima = null;   // dopo un riavvio il conto riparte, senza falsi allarmi
-        toast(sonoIlCentrale ? "PC centrale di nuovo attivo" : "Collegamento col PC centrale ripristinato", 5000);
+      if(giu || inCoda){
+        ban.hidden = true; ban.style.background = ROSSO; quantePrima = null;   // dopo un riavvio il conto riparte, senza falsi allarmi
+        toast(inCoda && !giu ? "Pagina di nuovo in contatto col PC centrale"
+              : sonoIlCentrale ? "PC centrale di nuovo attivo" : "Collegamento col PC centrale ripristinato", 5000);
+        giu = false; inCoda = false;
         try{ svuotaCoda(); pullNuoveFoto(); }catch(_){}
       }
       if(sonoIlCentrale){
@@ -9140,7 +9170,7 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
         box.title = "Il PC centrale risponde sul cavo di rete";
       }
     }else if(++mancate >= 2 && !giu){
-      giu = true;
+      giu = true; inCoda = false; ban.style.background = ROSSO;
       dot.style.background = "var(--danger)";
       lab.textContent = sonoIlCentrale ? "PC centrale FERMO" : "CAVO STACCATO";
       ban.textContent = sonoIlCentrale
