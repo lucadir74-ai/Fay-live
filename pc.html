@@ -1923,37 +1923,68 @@ async function importaCartellaClic(){
      se non è a posto qui non si importa, si apre la finestra dell'archivio. */
   if(!(await archivioProntoPerImport())){ tracciaImport("fermo: archivio non pronto (finestra archivio)"); return; }
   tracciaImport("archivio ok");
-  let dir = null;
+  /* LA CARTELLA RICORDATA NON DEVE MAI BLOCCARE L'IMPORT (29 nov). Sul PC centrale
+     «Importa cartella» ripartiva sempre dalla cartella ricordata, e se quella non andava
+     più bene (vuota, di un'altra scheda, non più raggiungibile, dentro l'archivio)
+     l'import si fermava ogni volta allo stesso punto: si sbloccava solo con «Cambia
+     cartella della scheda». Ora, se la cartella ricordata non dà foto da importare, la si
+     dimentica e si apre subito la scelta della cartella, come la prima volta. */
+  const dimenticaScheda = async (motivo)=>{
+    tracciaImport("cartella ricordata scartata:", motivo);
+    try{ await idb.del(SCHEDA_KEY); }catch(_){}
+  };
+  let dir = null, trovate = null;
   if(salvata){
-    if(await schedaInserita(salvata)){ dir = salvata; toast("Leggo la scheda («" + salvata.name + "»)…"); }
-    else toast("Scheda non trovata in «" + salvata.name + "»: inseriscila, oppure scegli la cartella", 7000);
+    const c = await Promise.race([schedaInserita(salvata), new Promise(r=>setTimeout(()=>r("tempo"), 5000))]);
+    if(c === true){
+      toast("Leggo la scheda («" + salvata.name + "»)…");
+      let lette = null;
+      try{ lette = await leggiCartellaFoto(salvata); }catch(err){ tracciaImport("cartella ricordata non leggibile", err); }
+      if(!lette){
+        await dimenticaScheda("non leggibile");
+        toast("La cartella «" + salvata.name + "» non si legge più: scegli la cartella della scheda", 8000);
+      }else if(!lette.length){
+        await dimenticaScheda("nessuna foto");
+        toast("Nella cartella «" + salvata.name + "» non ci sono foto: scegli la cartella della scheda", 8000);
+      }else if(!(await cartelleCompatibili(salvata, true))){
+        await dimenticaScheda("si sovrappone all'archivio");
+        toast("La cartella «" + salvata.name + "» è quella dell'archivio: scegli la cartella della scheda", 8000);
+      }else{ dir = salvata; trovate = lette; }
+    }else{
+      tracciaImport("scheda ricordata non trovata:", c === "tempo" ? "non risponde" : "non inserita");
+      toast("Scheda non trovata in «" + salvata.name + "»: inseriscila, oppure scegli la cartella", 7000);
+    }
   }
   if(!dir){
     tracciaImport("apro la scelta della cartella");
     dir = await scegliCartellaScheda();
     if(!dir){ tracciaImport("scelta cartella annullata"); return; }    // annullato
+    if(!(await cartelleCompatibili(dir))){ tracciaImport("fermo: cartella e archivio si sovrappongono"); return; }
     try{ await idb.set(SCHEDA_KEY, dir); }catch(_){}                   // la prossima volta va da sola
     // una sottocartella della macchina (es. 100CANON) cambia nome fra una scheda e l'altra
     if(/^\d{3}[A-Z0-9_]{5}$/i.test(dir.name))
       toast("Ricordo la cartella «" + dir.name + "». Meglio scegliere la scheda intera o DCIM: Altro → Cambia cartella della scheda", 9000);
     else toast("D'ora in poi «Importa cartella» legge da sola «" + dir.name + "»", 6000);
   }
-  if(!(await cartelleCompatibili(dir))){ tracciaImport("fermo: cartella e archivio si sovrappongono"); return; }
   tracciaImport("cartella:", dir.name);
   /* Teniamo da parte la cartella da cui stiamo importando: a import finito serve per
      accorgersi che la scheda è stata tolta (vedi vegliaScheda in fineImport). */
   state.importSrc = dir;
-  try{
-    toast("Leggo la cartella…");
-    const trovate = await leggiCartellaFoto(dir);
-    tracciaImport("foto trovate nella cartella:", trovate.length);
-    await importaFiles(trovate);
-  }catch(err){
-    console.warn("import cartella", err);
-    tracciaImport("cartella non leggibile", err);
-    toast("Cartella non leggibile: riprovo con la finestra classica");
-    $("fileInput").click();
+  if(!trovate){
+    try{
+      toast("Leggo la cartella…");
+      trovate = await leggiCartellaFoto(dir);
+    }catch(err){
+      console.warn("import cartella", err);
+      tracciaImport("cartella non leggibile", err);
+      /* prima qui si apriva la finestra classica, ma senza un clic fresco Chrome non la
+         mostra: non succedeva niente. Ora lo si dice e basta. */
+      alert("La cartella «" + dir.name + "» non si riesce a leggere.\n\n(" + ((err && err.message) || err) + ")\n\nControlla la scheda e riprova con «Importa cartella».");
+      return;
+    }
   }
+  tracciaImport("foto trovate nella cartella:", trovate.length);
+  await importaFiles(trovate);
 }
 
 $("btnCambiaScheda").onclick = ()=>{ sceltaSchedaForzata = true; $("btnImport").onclick(); };
@@ -2533,6 +2564,9 @@ const idb = {
     t.onsuccess=()=>res(t.result); t.onerror=()=>rej(t.error); });},
   async set(k,v){ const db=await this.open(); return new Promise((res,rej)=>{
     const t=db.transaction("kv","readwrite").objectStore("kv").put(v,k);
+    t.onsuccess=()=>res(); t.onerror=()=>rej(t.error); });},
+  async del(k){ const db=await this.open(); return new Promise((res,rej)=>{
+    const t=db.transaction("kv","readwrite").objectStore("kv").delete(k);
     t.onsuccess=()=>res(); t.onerror=()=>rej(t.error); });}
 };
 
@@ -2824,8 +2858,9 @@ async function archivioProntoPerImport(){
 
 /* La cartella da importare e l'archivio non devono avere niente a che spartire.
    Il caso vero: l'archivio era DENTRO la scheda SD infilata nel lettore. */
-async function cartelleCompatibili(importDir){
+async function cartelleCompatibili(importDir, silenzioso){
   if(!state.archive || !importDir) return true;
+  const alert = silenzioso ? ()=>{} : window.alert.bind(window);   // cartella ricordata: niente avvisi, si sceglie di nuovo
   try{
     if(await importDir.isSameEntry(state.archive)){
       alert(`⛔ Stai importando la cartella dell'archivio stessa ("${state.archive.name}").\n\n`+
@@ -9008,7 +9043,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (2)";
+const VERSIONE = "29 nov 2026 (3)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
