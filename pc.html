@@ -1026,6 +1026,16 @@
   </div>
 </dialog>
 
+<!-- Chrome apre la scelta cartella solo a ridosso di un clic: se i controlli prima
+     (giornata, archivio, permessi) durano troppo, serve un clic nuovo. Vedi scegliCartellaScheda -->
+<dialog id="pickAgainDlg" style="max-width:420px">
+  <h3 style="margin-bottom:10px">Scegli la cartella della scheda</h3>
+  <p style="margin-bottom:16px;font-size:14px;line-height:1.5">Tutto pronto per l'import. Premi <b>Scegli cartella…</b> e seleziona la scheda SD (o la cartella DCIM).</p>
+  <div style="display:flex;gap:10px;justify-content:flex-end">
+    <button id="pickAgainNo">Annulla</button><button id="pickAgainYes" class="primary">Scegli cartella…</button>
+  </div>
+</dialog>
+
 <dialog id="confirmImport">
   <h3 style="margin-bottom:10px">Importa foto</h3>
   <p id="ciText" style="margin-bottom:12px"></p>
@@ -1846,6 +1856,43 @@ async function schedaInserita(h){
   catch(_){ return false; }
 }
 let sceltaSchedaForzata = false;
+/* Scelta della cartella da importare. Chrome apre la finestra di Windows SOLO nei primi
+   secondi dopo un clic: prima di arrivare qui il tasto fa vari controlli (giornata di oggi
+   dal cloud, archivio, permesso della scheda) e, se durano troppo o se Chrome ha appena
+   chiesto un permesso, la finestra veniva rifiutata (SecurityError) e l'import finiva in
+   silenzio: sembrava che il tasto non rispondesse, si vedeva solo il cursore tornare sulla
+   ricerca codici. Ora in quel caso si chiede un clic nuovo, che Chrome accetta sempre. */
+async function scegliCartellaScheda(){
+  const apri = ()=> showDirectoryPicker({mode:"read", id:"fayimport"});
+  try{ return await apri(); }
+  catch(err){
+    if(err && err.name === "AbortError") return null;                 // l'operatore ha annullato
+    console.warn("scelta cartella: serve un clic nuovo", err);
+  }
+  const dlg = $("pickAgainDlg");
+  return await new Promise(res=>{
+    let fatto = false, scelto = false;
+    const fine = v=>{ if(fatto) return; fatto = true; res(v); };
+    $("pickAgainYes").onclick = async ()=>{
+      scelto = true;
+      const pr = apri();                 // SUBITO, dentro il clic: prima ancora di chiudere
+      dlg.close();
+      try{ fine(await pr); }
+      catch(err){
+        if(!(err && err.name === "AbortError")){
+          console.warn("scelta cartella", err);
+          alert("Chrome non ha aperto la scelta della cartella.\n\n(" + ((err && err.message) || err) + ")\n\nRiprova con «Importa cartella».");
+        }
+        fine(null);
+      }
+    };
+    $("pickAgainNo").onclick = ()=>{ dlg.close(); fine(null); };
+    dlg.onclose = ()=>{ setTimeout(()=>{ if(!scelto && !dlg.open) fine(null); }, 0); };
+    dlg.showModal();
+    $("pickAgainYes").focus();
+  });
+}
+
 $("btnImport").onclick = async ()=>{
   if(!window.showDirectoryPicker){ $("fileInput").click(); return; }   // browser vecchi
   const forza = sceltaSchedaForzata; sceltaSchedaForzata = false;
@@ -1863,8 +1910,8 @@ $("btnImport").onclick = async ()=>{
     else toast("Scheda non trovata in «" + salvata.name + "»: inseriscila, oppure scegli la cartella", 7000);
   }
   if(!dir){
-    try{ dir = await showDirectoryPicker({mode:"read", id:"fayimport"}); }
-    catch(_){ return; }                                                // annullato
+    dir = await scegliCartellaScheda();
+    if(!dir) return;                                                   // annullato
     try{ await idb.set(SCHEDA_KEY, dir); }catch(_){}                   // la prossima volta va da sola
     // una sottocartella della macchina (es. 100CANON) cambia nome fra una scheda e l'altra
     if(/^\d{3}[A-Z0-9_]{5}$/i.test(dir.name))
