@@ -3,8 +3,7 @@ param(
   [Parameter(Mandatory=$true)][ValidateSet('centrale','postazione','avvio','apri','apricentrale','scelta','prepara','diagnosi')][string]$Azione,
   [switch]$Silenzioso,
   [switch]$Nascosto,          # lanciato da un'attivita' pianificata: niente finestre, niente attese di tasti
-  [string]$Cartella = '',     # cartella di Fay Live quando lo script gira dalla copia protetta
-  [switch]$Staccato           # 'apricentrale' gia' rilanciato da Windows, fuori dalla finestra nera
+  [string]$Cartella = ''      # cartella di Fay Live quando lo script gira dalla copia protetta
 )
 # $BASE = la cartella di Fay Live (quella con "Fay Live.bat"), anche quando lo script gira da un'altra parte
 $BASE = if ($Cartella) { $Cartella } else { $PSScriptRoot }
@@ -347,11 +346,14 @@ function Chiudi-ChromeFay {
     @(Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" -ErrorAction SilentlyContinue |
       Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($profilo, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine -notmatch '--type=' })
   }
-  $principali = & $trova
+  # @( ) obbligatorio (29 nov): con UN solo Chrome trovato (cioe' sempre) PowerShell restituisce
+  # l'oggetto da solo, e su quell'oggetto .Count e' vuoto: si concludeva "niente da chiudere" e
+  # Chrome e il monitor restavano aperti. Il difetto c'era dal 16 nov.
+  $principali = @(& $trova)
   if (-not $principali.Count) { return }
   foreach ($p in $principali) { try { & taskkill.exe /PID $p.ProcessId 2>$null | Out-Null } catch { } }
-  for ($i = 0; $i -lt 15; $i++) { Start-Sleep -Seconds 1; if (-not (& $trova).Count) { return } }
-  foreach ($p in (& $trova)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { } }
+  for ($i = 0; $i -lt 8; $i++) { Start-Sleep -Seconds 1; if (-not @(& $trova).Count) { return } }
+  foreach ($p in @(& $trova)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { } }
 }
 
 # Resta in attesa (nascosto) finche' la finestra nera del PC centrale e' aperta. Quando si chiude
@@ -618,23 +620,5 @@ switch ($Azione) {
   'postazione' { & (Join-Path $BASE 'rete-admin.ps1') -Azione postazione -Silenzioso:$Silenzioso -Nascosto:$Nascosto -Cartella $BASE }
   'avvio'      { Controllo-Avvio }
   'apri'       { Apri-Postazione }
-  'apricentrale' {
-    <# IL CONTROLLORE DEVE SOPRAVVIVERE ALLA FINESTRA NERA (29 nov). Questo processo apre Chrome e
-       poi aspetta che la finestra nera si chiuda per chiudere anche Chrome. Ma su Windows 11 la
-       finestra nera sta nel Terminale, che chiudendosi spegne anche i processi nati da lei: il
-       controllore spariva dopo un secondo e Chrome e il monitor restavano aperti. Ora si fa
-       rilanciare da Windows (WMI): il processo nuovo non e' piu' figlio della finestra nera.
-       Se il rilancio non riesce si va avanti come prima. #>
-    if (-not $Staccato) {
-      try {
-        $riga = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Azione apricentrale -Staccato"
-        if ($Cartella) { $riga += " -Cartella `"$Cartella`"" }
-        $avvio = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
-        $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -ErrorAction Stop `
-               -Arguments @{ CommandLine = $riga; CurrentDirectory = $BASE; ProcessStartupInformation = $avvio }
-        if ($r.ReturnValue -eq 0) { exit 0 }
-      } catch { }
-    }
-    Apri-Centrale
-  }
+  'apricentrale' { Apri-Centrale }
 }

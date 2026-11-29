@@ -32,8 +32,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
-### Programma 29 nov 2026 n.2 – da provare
-- **Chiudere Fay Live con una finestra sola:** chiudendo la finestra nera si dovevano chiudere da soli anche Chrome e il monitor cliente (dal 16 nov), ma non succedeva. Il registro fatto su questo PC: il controllore che deve chiudere Chrome spariva 1 secondo dopo la finestra nera, perché il Terminale di Windows 11 lo spegneva insieme a lei. Ora il controllore viene lanciato da Windows (WMI) e non dipende più dalla finestra nera.
+### Programma 29 nov 2026 n.3 – da provare
+- **Chiudere Fay Live con una finestra sola:** chiudendo la finestra nera si dovevano chiudere da soli anche Chrome e il monitor cliente (dal 16 nov), ma non succedeva mai. Il controllore che deve chiudere Chrome sbagliava a contare: con un solo Chrome di Fay Live acceso (cioè sempre) il conteggio era vuoto, concludeva "niente da chiudere" e finiva in 1 secondo. Corretto e provato: il Chrome rimasto aperto si è chiuso in 1 secondo. Se Chrome non risponde, dopo 8 secondi (prima 15) viene chiuso per forza.
+- La n.2 dava la colpa al Terminale di Windows 11 e faceva lanciare il controllore da Windows (WMI): ipotesi sbagliata, tolta nella n.3.
 
 ### 29 nov 2026 (9) – da provare
 - **Monitor cliente dopo un F5:** prima, se si ricaricava la pagina, la finestra del monitor restava aperta con le ultime foto ma la pagina diceva "Monitor cliente chiuso" e la TV restava ferma per sempre (visto anche all'evento). Ora la finestra del monitor si fa ritrovare: appena la giornata è caricata la pagina la riprende e fa ripartire lo slideshow ("Monitor cliente ritrovato"). Vale per i monitor aperti dalla (9) in poi; uno aperto con una versione vecchia va chiuso a mano una volta.

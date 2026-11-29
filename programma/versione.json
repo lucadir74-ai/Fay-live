@@ -1,10 +1,10 @@
 {
-    "versione":  2026112902,
-    "data":  "29 nov 2026 n.2",
-    "note":  "Chiudendo la finestra nera si chiudono davvero anche Chrome e il monitor cliente (il controllore non viene piu\u0027 spento insieme al Terminale)",
+    "versione":  2026112903,
+    "data":  "29 nov 2026 n.3",
+    "note":  "Chiudendo la finestra nera si chiudono davvero Chrome e il monitor cliente (corretto il conteggio del controllore)",
     "file":  {
                  "server.mjs":  "647544dbd2cc26f9f5659d1e5ce2ff5d018d65fea41f1a9fc4a5953e8b10c1ae",
-                 "rete.ps1":  "c40df5bfece31404fb196e56251a6ecbfc9d2c97b0d4fc2ad72ee634331efdd7",
+                 "rete.ps1":  "306cab8d9ddf3350a0dd718e76c3d9b834fa6a46e2be692b42958dc792bf7a75",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "9ff09707be1735177b307801ee6e0b27392bc5ceb6e7604a462e521b66e11f31",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
