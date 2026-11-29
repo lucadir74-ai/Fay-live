@@ -3,7 +3,8 @@ param(
   [Parameter(Mandatory=$true)][ValidateSet('centrale','postazione','avvio','apri','apricentrale','scelta','prepara','diagnosi')][string]$Azione,
   [switch]$Silenzioso,
   [switch]$Nascosto,          # lanciato da un'attivita' pianificata: niente finestre, niente attese di tasti
-  [string]$Cartella = ''      # cartella di Fay Live quando lo script gira dalla copia protetta
+  [string]$Cartella = '',     # cartella di Fay Live quando lo script gira dalla copia protetta
+  [switch]$Staccato           # 'apricentrale' gia' rilanciato da Windows, fuori dalla finestra nera
 )
 # $BASE = la cartella di Fay Live (quella con "Fay Live.bat"), anche quando lo script gira da un'altra parte
 $BASE = if ($Cartella) { $Cartella } else { $PSScriptRoot }
@@ -617,5 +618,23 @@ switch ($Azione) {
   'postazione' { & (Join-Path $BASE 'rete-admin.ps1') -Azione postazione -Silenzioso:$Silenzioso -Nascosto:$Nascosto -Cartella $BASE }
   'avvio'      { Controllo-Avvio }
   'apri'       { Apri-Postazione }
-  'apricentrale' { Apri-Centrale }
+  'apricentrale' {
+    <# IL CONTROLLORE DEVE SOPRAVVIVERE ALLA FINESTRA NERA (29 nov). Questo processo apre Chrome e
+       poi aspetta che la finestra nera si chiuda per chiudere anche Chrome. Ma su Windows 11 la
+       finestra nera sta nel Terminale, che chiudendosi spegne anche i processi nati da lei: il
+       controllore spariva dopo un secondo e Chrome e il monitor restavano aperti. Ora si fa
+       rilanciare da Windows (WMI): il processo nuovo non e' piu' figlio della finestra nera.
+       Se il rilancio non riesce si va avanti come prima. #>
+    if (-not $Staccato) {
+      try {
+        $riga = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Azione apricentrale -Staccato"
+        if ($Cartella) { $riga += " -Cartella `"$Cartella`"" }
+        $avvio = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
+        $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -ErrorAction Stop `
+               -Arguments @{ CommandLine = $riga; CurrentDirectory = $BASE; ProcessStartupInformation = $avvio }
+        if ($r.ReturnValue -eq 0) { exit 0 }
+      } catch { }
+    }
+    Apri-Centrale
+  }
 }
