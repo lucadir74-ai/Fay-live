@@ -107,7 +107,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "25 nov 2026";
+const VERSIONE = "29 nov 2026";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -150,6 +150,71 @@ if(!sb){
    Se cambiano di là, vanno cambiate anche qui: sono la stessa cosa detta due volte. */
 function stampeGiornata(r){ return Math.max(0, (r.stampe||0) - (r.fuori||0)); }
 function venduteRullo(r){ return Math.max(0, stampeGiornata(r) - (r.omaggi||0) - (r.scarti||0)) + (r.file||0); }
+
+/* --- TURNO E INCASSO (29 nov): solo per le sedi che li accendono nelle Impostazioni del PC
+   (es. Christmas). Qui si leggono e basta: si scrivono nel Report giornata del PC.
+   calcolaConti è la stessa di pc.html: se cambia di là, va cambiata anche qui. */
+function calcolaConti(righe, k, giorn){
+  const cent = v => Math.round(v * 100) / 100;
+  let vendute = 0, omaggi = 0;
+  righe.forEach(r=>{
+    vendute += Math.max(0, (r.stampe||0) - (r.omaggi||0) - (r.scarti||0));
+    omaggi  += (r.omaggi||0);
+  });
+  const frameStampe = vendute + omaggi;
+  const incasso = cent(vendute * k.prezzo);
+  const frameImp = cent(frameStampe * k.frame);
+  const frameIva = cent(frameImp * k.iva / 100);
+  const cassa = (giorn && typeof giorn.cassa === "number") ? cent(giorn.cassa) : null;
+  return { prezzo:k.prezzo, frame:k.frame, iva:k.iva, turno: (giorn && giorn.turno) || "",
+           vendute, omaggi, incasso, cassa, differenza: cassa === null ? null : cent(cassa - incasso),
+           frameStampe, frameImp, frameIva, frameTot: cent(frameImp + frameIva) };
+}
+const euro = v => (v==null || !isFinite(v)) ? "—" : v.toLocaleString("it-IT", {style:"currency", currency:"EUR"});
+const contiDelleSedi = {};       // sede -> impostazioni "conti" (o null), lette una volta
+async function contiSedeDi(sedeId){
+  if(sedeId in contiDelleSedi) return contiDelleSedi[sedeId];
+  let k = null;
+  try{
+    const dl = await sb.storage.from("anteprime").download("impostazioni/" + sedeId + ".json");
+    if(!dl.error && dl.data){
+      const c = (JSON.parse(await dl.data.text()) || {}).conti;
+      const n = (v, d) => (typeof v === "number" && isFinite(v)) ? v : d;
+      if(c && c.on) k = { prezzo: n(c.prezzo, 6), frame: n(c.frame, 1.5), iva: n(c.iva, 22) };
+    }
+  }catch(_){}
+  contiDelleSedi[sedeId] = k;
+  return k;
+}
+async function contiDi(sedeId, sv, righe){
+  if(!sedeId || !righe.length) return null;
+  const k = await contiSedeDi(sedeId);
+  if(!k) return null;
+  let g = null;
+  try{
+    const {data} = await sb.from("attivita").select("dettaglio").eq("servizio_id", sv.id)
+      .eq("azione","~giornata").order("creato_il",{ascending:false}).limit(1);
+    if(data && data[0]) g = JSON.parse(data[0].dettaglio || "null");
+  }catch(_){}
+  return calcolaConti(righe.map(r=>({stampe: stampeGiornata(r), omaggi: r.omaggi||0, scarti: r.scarti||0})), k, g);
+}
+function riquadroConti(c){
+  if(!c) return "";
+  const riga = (a, b, forte) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:2px 0">
+      <span style="color:var(--muted)">${a}</span><span style="${forte?"font-weight:700":""}">${b}</span></div>`;
+  const d = c.differenza;
+  return `<div class="tot">
+      <div class="etichetta">Turno e incasso</div>
+      <div style="margin:6px 0 10px;font-size:16px;font-weight:700">${c.turno ? pulito(c.turno) : '<span style="color:var(--muted);font-weight:400">turno non scritto</span>'}</div>
+      ${riga(`${c.vendute} stampe vendute × ${euro(c.prezzo)}`, euro(c.incasso), true)}
+      ${riga("Cassa vera", c.cassa===null ? "non scritta" : euro(c.cassa))}
+      ${c.cassa===null ? "" : riga("Differenza", `<span style="color:${d===0?"var(--ok)":d<0?"var(--danger)":"var(--accent)"}">${d>0?"+":""}${euro(d)}</span>`, true)}
+      <div style="height:8px"></div>
+      ${riga(`Frame: ${c.frameStampe} stampe (vendute + omaggi) × ${euro(c.frame)}`, euro(c.frameImp))}
+      ${riga(`IVA ${c.iva} %`, euro(c.frameIva))}
+      ${riga("Totale alla Frame", euro(c.frameTot), true)}
+    </div>`;
+}
 
 let sedi = [], sede = null, servizi = [];
 /* quello che è sullo schermo adesso, per il PDF: [{sede, giorno, righe}] */
@@ -247,16 +312,17 @@ async function caricaData(giorno){
   $("hSub").textContent = "sola lettura · " + dataLunga(giorno);
   try{
     const nomeDi = id => { const s = sedi.find(x=>String(x.id)===String(id)); return s ? s.nome : "?"; };
-    const blocchi = await Promise.all(delGiorno.map(async sv=>({
-      sede: nomeDi(sv.sede_id), sv, righe: await datiGiornata(sv)
-    })));
+    const blocchi = await Promise.all(delGiorno.map(async sv=>{
+      const righe = await datiGiornata(sv);
+      return {sede: nomeDi(sv.sede_id), sv, righe, conti: await contiDi(sv.sede_id, sv, righe)};
+    }));
     blocchi.sort((a,b)=>a.sede.localeCompare(b.sede));
-    mostrati = blocchi.map(b=>({sede:b.sede, data:giorno, righe:b.righe}));
+    mostrati = blocchi.map(b=>({sede:b.sede, data:giorno, righe:b.righe, conti:b.conti}));
 
     $("corpo").innerHTML = blocchi.map(b=>`
       <section class="sede">
         <h2>${pulito(b.sede)} <span>${b.righe.length} ${b.righe.length===1?"rullo":"rulli"}</span></h2>
-        ${b.righe.length ? riquadroTotali(b.righe) : '<p class="avviso">Nessun rullo in questa giornata.</p>'}
+        ${b.righe.length ? riquadroTotali(b.righe) + riquadroConti(b.conti) : '<p class="avviso">Nessun rullo in questa giornata.</p>'}
         ${b.righe.length ? `<details><summary>Rullo per rullo</summary>${carteRulli(b.righe)}</details>` : ""}
       </section>`).join("");
     scriviPiede();
@@ -316,9 +382,10 @@ async function carica(sid){
   $("hSub").textContent = "sola lettura · " + dataLunga(sv.data_servizio);
   try{
     const righe = await datiGiornata(sv);
-    mostrati = [{sede: sede ? sede.nome : "", data: sv.data_servizio, righe}];
+    const conti = await contiDi(sede ? sede.id : null, sv, righe);
+    mostrati = [{sede: sede ? sede.nome : "", data: sv.data_servizio, righe, conti}];
     if(!righe.length){ avviso("Nessun rullo in questa giornata."); $("piede").textContent=""; return; }
-    $("corpo").innerHTML = riquadroTotali(righe) + carteRulli(righe);
+    $("corpo").innerHTML = riquadroTotali(righe) + riquadroConti(conti) + carteRulli(righe);
     scriviPiede();
   }catch(err){
     console.error(err);
@@ -372,7 +439,7 @@ function scriviPiede(){
 function salvaPdf(){
   if(!mostrati.length){ alert("Non c'è niente da salvare: scegli una giornata."); return; }
   const blocchi = mostrati.map(m=>({
-    sede: m.sede, giorno: dataLunga(m.data, true), dentro: [],
+    sede: m.sede, giorno: dataLunga(m.data, true), dentro: [], conti: m.conti || null,
     righe: m.righe.map(r=>({lettera:r.lettera, desc:r.desc, foto:r.foto, stampe:stampeGiornata(r), fuori:r.fuori||0,
                             omaggi:r.omaggi||0, scarti:r.scarti||0, file:r.file||0, vendute:venduteRullo(r)}))
   }));
@@ -539,6 +606,29 @@ function pdfReport(titolo, blocchi, sotto){
       pdf.testo(x + pdf.larghezza(String(vv[1]),13,true) + 5, yy, vv[0], 9, false, 0.4);
     });
     y += 86;
+
+    /* TURNO E INCASSO (29 nov): solo per le sedi che lo usano (es. Christmas). b.conti viene
+       da calcolaConti, uguale in pc.html e report.html. */
+    if(b.conti){
+      const c = b.conti;
+      const pz = v => Number(v).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2});
+      const eu = v => (v==null) ? "—" : pz(v) + " €";
+      const X2 = M + 280, VS = M + 252, VD = DX - 8;
+      pdf.riquadro(M-4, y, DX-M+8, 104, 0.96);
+      pdf.testo(M+8, y+16, "TURNO E INCASSO", 8.5, true, 0.4);
+      pdf.testo(M+8, y+33, "In turno: " + (c.turno || "non scritto"), 10.5, !!c.turno, c.turno ? 0 : 0.45);
+      let yy = y + 54;
+      pdf.testo(M+8, yy, "Incasso", 9.5, true); yy += 15;
+      pdf.testo(M+8, yy, c.vendute + " stampe vendute × " + eu(c.prezzo), 9, false, 0.3); pdf.destra(VS, yy, eu(c.incasso), 10.5, true); yy += 14;
+      pdf.testo(M+8, yy, "Cassa vera", 9, false, 0.3); pdf.destra(VS, yy, c.cassa===null ? "non scritta" : eu(c.cassa), 9.5, false, c.cassa===null ? 0.45 : 0); yy += 14;
+      if(c.cassa!==null){ pdf.testo(M+8, yy, "Differenza", 9, false, 0.3); pdf.destra(VS, yy, (c.differenza>0?"+":"") + eu(c.differenza), 9.5, true); }
+      yy = y + 54;
+      pdf.testo(X2, yy, "Quota Frame (vendute + omaggi)", 9.5, true); yy += 15;
+      pdf.testo(X2, yy, c.frameStampe + " stampe × " + eu(c.frame), 9, false, 0.3); pdf.destra(VD, yy, eu(c.frameImp), 9.5); yy += 14;
+      pdf.testo(X2, yy, "IVA " + String(c.iva).replace(".", ",") + " %", 9, false, 0.3); pdf.destra(VD, yy, eu(c.frameIva), 9.5); yy += 14;
+      pdf.testo(X2, yy, "Totale alla Frame", 9, true); pdf.destra(VD, yy, eu(c.frameTot), 10.5, true);
+      y += 118;
+    }
 
     if(!b.righe.length){
       pdf.testo(M, y, "Nessun rullo in questa giornata.", 10, false, 0.4); y += 20;

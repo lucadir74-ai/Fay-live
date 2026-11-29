@@ -34,6 +34,14 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 29 nov 2026 (14) + report da telefono 29 nov – da provare
+- **Turno e incasso nel Report giornata**, solo per le sedi che lo accendono: Impostazioni → "Report giornata: turno e incasso" (spento di partenza; prezzo stampa 6 €, quota Frame 1,50 € senza IVA, IVA 22 %, modificabili).
+  - Si scrivono a mano: chi era in turno (nome e cognome) e, se si vuole, la cassa vera.
+  - Si calcolano: **incasso** = stampe vendute (stampe − omaggi − scarti, i file no) × 6 €, con la differenza dalla cassa vera; **quota Frame** = (stampe vendute + omaggi) × 1,50 € + IVA 22 %.
+  - Compaiono nel Report giornata del PC, nel PDF, nel messaggio WhatsApp, nel CSV e nel report da telefono (sola lettura).
+  - Turno e cassa si salvano come riga "~giornata" dell'attività della giornata (l'ultima vince): funzionano anche senza linea e sul PC centrale.
+- Provato con una sede finta: 2 rulli (20 stampe, 2 omaggi, 1 scarto; 10 stampe, 1 omaggio) → 26 vendute, incasso 156,00 €, cassa 150 → differenza −6,00 €; Frame 29 × 1,50 = 43,50 + IVA 9,57 = 53,07 €. Con l'interruttore spento non compare niente.
+
 ### 29 nov 2026 (13) – da provare
 - **Due icone diverse nella barra:** Fay Live aperto ha l'otturatore **con un pallino verde** ("acceso"); il collegamento per aprirlo resta l'otturatore normale. Cambia solo l'icona della pagina. Provato con una finestra di prova: si vede.
 
