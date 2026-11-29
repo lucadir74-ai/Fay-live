@@ -32,7 +32,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
-### 29 nov 2026 (6) + programma 29 nov 2026 n.1 – da provare all'evento
+### 29 nov 2026 (7) – da provare all'evento
+- **Finestra di stampa:** non resta più bianca. Scrive "Preparo la stampa… foto 1 di 3 (AF-091)". Se un originale non arriva entro 30 s si ferma e lo dice in rosso: non stampa niente a metà e non conta la stampa. Consiglio scritto nella finestra: chiudi e riprova, prima F5 se c'è la fascia arancione o rossa.
+- La scritta sparisce prima della stampa, quindi non finisce sulla carta. Provato: con l'originale che non arriva compare l'avviso dopo 30 s; con 2 foto (una da 2 copie) escono 3 fogli puliti.
+
+### 29 nov 2026 (6) + programma 29 nov 2026 n.1
 - **Spia del PC centrale:** se il programma è acceso ma la pagina ha la fila di Chrome piena, la fascia è **arancione** e dice "PC centrale acceso — pagina in attesa" (consiglio: F5 se dura più di un minuto). La fascia rossa "FERMO" compare solo se il programma è davvero spento. Il trucco: la domanda si rifà con l'altro nome dello stesso PC (127.0.0.1), che per Chrome è un'altra fila.
 - **Finestra nera (programma):** scrive ogni richiesta che dura più di 15 s (⏳), e quando finisce (✓) o viene abbandonata (✗). Se il blocco ricapita, lì c'è scritto cosa l'ha causato.
 - Provato su una copia di prova: con 8 richieste appese ne arrivano al programma solo 6 (limite di Chrome confermato). La pagina vecchia avrebbe detto "FERMO", questa dice "in attesa", torna normale appena la fila si libera e diventa rossa se il programma si spegne.

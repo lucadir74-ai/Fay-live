@@ -5331,15 +5331,50 @@ async function doPrint(set){
     .pg{page-break-after:always;width:100vw;height:100vh;position:relative;overflow:hidden;background:#fff}
     .pg:last-child{page-break-after:auto}
     .pg img{position:absolute;top:50%;left:50%}
-  </style></head><body></body></html>`);
+    #fayStato{font:600 22px system-ui,sans-serif;color:#222;padding:40px;line-height:1.45}
+    #fayStato.ko{color:#b71c1c}
+    #fayStato small{display:block;font-weight:400;font-size:16px;color:#555;margin-top:14px}
+    @media print{#fayStato{display:none}}
+  </style></head><body><div id="fayStato">Preparo la stampa…</div></body></html>`);
   w.document.close();
   const fogli = set.reduce((n,p)=> n + Math.max(1, Math.min(20, p.copie||1)), 0);
   toast(`Preparo ${fogli} stampe ad alta risoluzione…` + (fogli>set.length? ` (${set.length} foto, copie comprese)`:""));
-  const loads=[]; let low=0;
+  /* LA FINESTRA DI STAMPA NON RESTA PIU' BIANCA (29 nov). All'evento restava bianca per sempre:
+     l'originale da stampare era in fila dietro richieste appese al PC centrale e nessuno lo
+     diceva. Ora la finestra scrive a che foto è arrivata e, se una foto non arriva entro
+     STAMPA_MAX_MS, si ferma e spiega cosa fare: niente stampa a metà, niente conteggio. */
+  const STAMPA_MAX_MS = 30000;
+  const statoStampa = (testo, nota, ko)=>{
+    try{
+      const el = w.document.getElementById("fayStato"); if(!el) return;
+      el.className = ko ? "ko" : "";
+      el.textContent = testo;
+      if(nota){ const s = w.document.createElement("small"); s.textContent = nota; el.append(s); }
+    }catch(_){}
+  };
+  const loads=[]; let low=0, n=0;
   for(const p of set){
-    let c;
-    try{ c=await renderFull(p,true); }
-    catch(err){ toast(err.message||("Impossibile stampare "+p.code)); continue; }
+    if(w.closed){ console.warn("[stampa] finestra chiusa dall'operatore prima della fine: stampa annullata"); return; }
+    n++;
+    statoStampa(`Preparo la stampa… foto ${n} di ${set.length} (${p.code})`);
+    let c, scaduto = false;
+    try{
+      c = await Promise.race([
+        renderFull(p,true),
+        new Promise((_,ko)=>setTimeout(()=>{ scaduto = true; ko(new Error("tempo scaduto")); }, STAMPA_MAX_MS))
+      ]);
+    }
+    catch(err){
+      if(scaduto){
+        console.warn("[stampa] l'originale di", p.code, "non è arrivato in", STAMPA_MAX_MS/1000, "s: stampa fermata");
+        statoStampa(`⛔ L'originale di ${p.code} non arriva dal PC centrale: stampa fermata, non è uscito niente.`,
+          "Chiudi questa finestra e riprova. Se in alto nella pagina di Fay Live c'è la fascia arancione o rossa, " +
+          "prima premi F5 sulla pagina (o riapri Fay Live), poi ristampa.", true);
+        toast(`⛔ Stampa fermata: l'originale di ${p.code} non arriva. Chiudi la finestra di stampa e riprova.`, 12000);
+        return;
+      }
+      toast(err.message||("Impossibile stampare "+p.code)); continue;
+    }
     if(c._lowQuality) low++;
     const land = c.width > c.height;       // foto orizzontale?
     const dataUrl = c.toDataURL("image/jpeg",0.95);
@@ -5363,6 +5398,11 @@ async function doPrint(set){
     }
   }
   await Promise.all(loads);
+  if(!loads.length){
+    statoStampa("⛔ Nessuna foto da stampare: gli originali non sono disponibili.", "Chiudi questa finestra.", true);
+    return;
+  }
+  try{ const el = w.document.getElementById("fayStato"); if(el) el.remove(); }catch(_){}
   // la finestra con le foto si chiude quando il dialogo di stampa è stato chiuso.
   // Niente chiusura a tempo: su PC lenti il dialogo compare dopo e si annullerebbe la stampa.
   const closePrintWin = ()=>{ try{ if(!w.closed) w.close(); }catch(_){} };
@@ -9088,7 +9128,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (6)";
+const VERSIONE = "29 nov 2026 (7)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
