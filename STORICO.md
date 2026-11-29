@@ -34,7 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
-### 29 nov 2026 (12) + programma 29 nov 2026 n.5 – da provare
+### 29 nov 2026 (13) – da provare
+- **Due icone diverse nella barra:** Fay Live aperto ha l'otturatore **con un pallino verde** ("acceso"); il collegamento per aprirlo resta l'otturatore normale. Cambia solo l'icona della pagina. Provato con una finestra di prova: si vede.
+
+### 29 nov 2026 (12) + programma 29 nov 2026 n.5 – ✅ provato su questo PC (Fay Live come app, icona sua)
 - **Fay Live come app di Chrome:** si apre in una finestra senza schede né barra degli indirizzi, a tutto schermo, con **la sua icona** (l'otturatore di faylive.ico) nella barra di Windows. Prima c'erano due icone di Chrome uguali, Fay Live e il Chrome normale del PC. Il monitor cliente finisce sotto la stessa icona di Fay Live.
 - La pagina (12) aggiunge solo l'icona; il cambio vero è nel programma n.5 (come si apre Chrome). Provato su questo PC con una finestra di prova: icona a otturatore, separata da Chrome.
 
