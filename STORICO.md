@@ -5,6 +5,7 @@
 - Ogni **Commit + Push** (GitHub Desktop o lavori dal telefono) è già una versione salvata: niente si perde.
 - Quando una versione è **provata sul PC vero** e va bene, si segna come *funzionante*:
   `.\strumenti\versioni.ps1 -Segna -Note "cosa è stato provato"` → poi **Push origin**.
+  Le versioni segnate sono scritte in `strumenti\funzionanti.txt` (si può anche aggiungere una riga a mano, anche dal telefono su GitHub).
 - Il numero in basso a destra in Fay Live (`const VERSIONE` in pc.html) dice quale versione è caricata.
   Va alzato a ogni consegna, anche dal telefono.
 

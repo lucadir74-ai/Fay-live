@@ -1,0 +1,2 @@
+# Versioni provate sul PC vero: nome | commit | data | nota
+funzionante-2026-11-29 | 4990e1ba02 | 2026-11-29 14:09 | 29 nov 2026 (4) - funziona sul PC vero, con alcuni problemi ancora da sistemare
