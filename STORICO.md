@@ -32,6 +32,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 29 nov 2026 (8) – da provare
+- **Tasto "-" nella griglia:** non scrive più il trattino nella casella della ricerca (con il trattino dentro i tasti dopo non comandavano più). Se nessuna foto è evidenziata con le frecce ma ci sono foto selezionate, manda sul monitor quelle selezionate (prima non faceva niente). Con una foto evidenziata manda quella, come prima. Scrivere un codice come "A-012" nella casella funziona come prima.
+
 ### 29 nov 2026 (7) – da provare all'evento
 - **Finestra di stampa:** non resta più bianca. Scrive "Preparo la stampa… foto 1 di 3 (AF-091)". Se un originale non arriva entro 30 s si ferma e lo dice in rosso: non stampa niente a metà e non conta la stampa. Consiglio scritto nella finestra: chiudi e riprova, prima F5 se c'è la fascia arancione o rossa.
 - La scritta sparisce prima della stampa, quindi non finisce sulla carta. Provato: con l'originale che non arriva compare l'avviso dopo 30 s; con 2 foto (una da 2 copie) escono 3 fogli puliti.

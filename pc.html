@@ -7184,6 +7184,8 @@ addEventListener("keydown", e=>{
      (frecce, spazio, invio, esc, - e +) comandano come se il cursore non ci fosse. */
   const ricercaVuota = document.activeElement.id==="searchBox" && !document.activeElement.value.trim();
   const tastoGriglia = ["Enter","Escape"," ","-","+","ArrowRight","ArrowLeft","ArrowUp","ArrowDown"].includes(e.key);
+  // a casella vuota "-" e "+" sono comandi del monitor, mai testo: non si scrivono nella ricerca
+  if(ricercaVuota && (e.key==="-" || e.key==="+")) e.preventDefault();
   if((tagName==="INPUT"||tagName==="SELECT") && !(ricercaVuota && tastoGriglia)){
     if(e.key==="Escape"){ document.activeElement.blur(); return; }
     /* I cursori e la casella bianco e nero tengono il fuoco dopo il clic: senza questo
@@ -7234,7 +7236,7 @@ addEventListener("keydown", e=>{
     if(e.key==="ArrowRight") $("lbNext").click();
     else if(e.key==="ArrowLeft") $("lbPrev").click();
     else if(e.key===" "){ e.preventDefault(); $("lbSelect").click(); }
-    else if(e.key==="-") $("lbShow").click();
+    else if(e.key==="-"){ e.preventDefault(); $("lbShow").click(); }
     else if(e.key==="m" || e.key==="M"){ e.preventDefault(); if(!$("lbMigliora").disabled) toggleMigliora(); }
     else if(e.key==="t" || e.key==="T"){ e.preventDefault(); entraTaglio(); }
     else if(e.key==="Enter"){ e.preventDefault(); closeLightbox(); }
@@ -7256,8 +7258,16 @@ addEventListener("keydown", e=>{
   }else if(e.key==="-"){
     /* Il tasto - mostra SEMPRE la foto su cui sei, anche se hai già selezionato qualcosa:
        mentre il cliente guarda una alla volta, le foto segnate non devono comparire sul
-       monitor. Per mandarle tutte insieme c'è "Mostra sul monitor" nella barra selezione. */
-    const p=list[state.focusIdx]; if(p) presentSet([p]);
+       monitor. Per mandarle tutte insieme c'è "Mostra sul monitor" nella barra selezione.
+       (29 nov) Il trattino non deve finire scritto nella casella della ricerca (dove sta il
+       cursore): con un testo dentro, i tasti dopo non comandavano più. E se nessuna foto è
+       evidenziata con le frecce (foto scelte solo col mouse) si mostrano quelle selezionate,
+       invece di non fare niente. */
+    e.preventDefault();
+    const p=list[state.focusIdx];
+    if(p) presentSet([p]);
+    else if(state.selection.size) presentSelection();
+    else toast("Scegli una foto con le frecce (o selezionane qualcuna) e poi premi -");
   }
 });
 
@@ -9128,7 +9138,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (7)";
+const VERSIONE = "29 nov 2026 (8)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
