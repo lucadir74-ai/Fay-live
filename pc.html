@@ -1026,6 +1026,7 @@
 <dialog id="copDlg" tabindex="-1">
   <h3 style="margin-bottom:4px;font-size:16px">Quante copie?</h3>
   <p class="hint" style="margin-bottom:10px;font-size:12px">Impostale qui, non nella finestra di Windows.</p>
+  <div id="copFoto" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div id="copBox" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end">
     <button id="copCancel" style="padding:6px 12px;font-size:13px">Annulla</button>
@@ -5232,9 +5233,37 @@ async function originalReady(p){
 /* Le copie vanno decise QUI, non nella finestra di stampa di Windows: il browser non puo'
    leggere quel campo, quindi una stampa in 3 copie decisa li' dentro veniva contata come 1.
    Impostandole qui il lavoro di stampa contiene gia' 3 pagine e il contatore e' giusto. */
-function chiediCopie(preimpostato){
+/* LE FOTO CHE STAI STAMPANDO (29 nov): in piccolo in cima alla finestra delle copie, col
+   codice sotto, per vedere a colpo d'occhio cosa sta per uscire. Le miniature sono quelle
+   della griglia (niente da scaricare). Oltre 10 foto si scrive "+N". */
+function miniatureCopie(set){
+  const box = $("copFoto"); if(!box) return;
+  box.innerHTML = "";
+  if(!set || !set.length){ box.hidden = true; return; }
+  box.hidden = false;
+  const MAX = 10, tante = set.length > MAX;
+  const lato = set.length <= 3 ? 74 : set.length <= 6 ? 58 : 46;
+  set.slice(0, tante ? MAX-1 : MAX).forEach(p=>{
+    const d = document.createElement("div");
+    d.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px";
+    const f = document.createElement(p.thumb ? "img" : "div");
+    f.style.cssText = `width:${lato}px;height:${lato}px;object-fit:cover;border-radius:6px;background:var(--surface2);border:1px solid var(--line)`;
+    if(p.thumb) f.src = p.thumb;
+    const c = document.createElement("span");
+    c.textContent = p.code; c.style.cssText = "font:600 10.5px var(--mono);color:var(--muted)";
+    d.append(f, c); box.append(d);
+  });
+  if(tante){
+    const r = document.createElement("div");
+    r.textContent = "+" + (set.length - (MAX-1));
+    r.style.cssText = `width:${lato}px;height:${lato}px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px dashed var(--line);color:var(--muted);font-weight:700`;
+    box.append(r);
+  }
+}
+function chiediCopie(preimpostato, set){
   return new Promise(res=>{
     const dlg=$("copDlg"), box=$("copBox");
+    miniatureCopie(set);
     let n = Math.max(1, Math.min(20, preimpostato||1));
     const disegna = ()=>{
       box.innerHTML="";
@@ -5292,7 +5321,7 @@ async function printPhotos(set, opzioni){
      Se la stampa parte da qui, si chiede prima, una volta sola per tutto il gruppo. */
   if(!(opzioni && opzioni.copieGiaDecise)){
     const gia = Math.max(...set.map(p=>Math.max(1, Math.min(20, p.copie||1))));
-    const n = await chiediCopie(gia);
+    const n = await chiediCopie(gia, set);
     if(!n) return;                       // annullato
     set.forEach(p=>{ p.copie = n; });
   }
@@ -9445,7 +9474,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (17)";
+const VERSIONE = "29 nov 2026 (18)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
