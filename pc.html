@@ -648,7 +648,8 @@
           <label style="font-weight:400"><input type="checkbox" id="evContiOn"> Nel Report giornata scrivo chi era in turno, l'incasso e la quota della Frame</label>
           <div id="evContiBox" class="row" style="margin-top:6px">
             <div class="field"><label>Prezzo di una stampa (€)</label><input type="number" id="evContiPrezzo" min="0" step="0.5" value="6"></div>
-            <div class="field"><label>Quota Frame a stampa (€, senza IVA)</label><input type="number" id="evContiFrame" min="0" step="0.1" value="1.5"></div>
+            <div class="field"><label>Quota Frame a stampa venduta (€, senza IVA)</label><input type="number" id="evContiFrame" min="0" step="0.1" value="1.5"></div>
+            <div class="field"><label>Quota Frame a omaggio (€, senza IVA)</label><input type="number" id="evContiOmaggio" min="0" step="0.1" value="1"></div>
             <div class="field"><label>IVA sulla quota Frame (%)</label><input type="number" id="evContiIva" min="0" max="100" step="1" value="22"></div>
           </div>
         </div>
@@ -1461,7 +1462,8 @@ function openEventPanel(){
   $("evInfoHOut").textContent = ($("evInfoH").value) + "%";
   $("evCodePos").value = ev.codePos || "bassoSx";
   { const k = contiSede(ev, true);
-    $("evContiOn").checked = k.on; $("evContiPrezzo").value = k.prezzo; $("evContiFrame").value = k.frame; $("evContiIva").value = k.iva;
+    $("evContiOn").checked = k.on; $("evContiPrezzo").value = k.prezzo; $("evContiFrame").value = k.frame;
+    $("evContiOmaggio").value = k.omaggio; $("evContiIva").value = k.iva;
     $("evContiBox").style.display = k.on ? "" : "none"; }
   $("evMaskH").value = ""; $("evMaskV").value = "";
   maskStateText();
@@ -1830,6 +1832,7 @@ $("evSave").onclick = ()=>{
     conti: { on: $("evContiOn").checked,
              prezzo: Math.max(0, +$("evContiPrezzo").value || 0),
              frame:  Math.max(0, +$("evContiFrame").value || 0),
+             omaggio: Math.max(0, +$("evContiOmaggio").value || 0),
              iva:    Math.max(0, +$("evContiIva").value || 0) },
   });
   updateEventInfo();
@@ -7245,7 +7248,8 @@ addEventListener("keydown", e=>{
   const tastoGriglia = ["Enter","Escape"," ","-","+","ArrowRight","ArrowLeft","ArrowUp","ArrowDown"].includes(e.key);
   // a casella vuota "-" e "+" sono comandi del monitor, mai testo: non si scrivono nella ricerca
   if(ricercaVuota && (e.key==="-" || e.key==="+")) e.preventDefault();
-  if((tagName==="INPUT"||tagName==="SELECT") && !(ricercaVuota && tastoGriglia)){
+  // TEXTAREA (29 nov): la casella del turno nel Report, su più righe: lì spazio e invio scrivono
+  if((tagName==="INPUT"||tagName==="SELECT"||tagName==="TEXTAREA") && !(ricercaVuota && tastoGriglia)){
     if(e.key==="Escape"){ document.activeElement.blur(); return; }
     /* I cursori e la casella bianco e nero tengono il fuoco dopo il clic: senza questo
        Invio non chiudeva piu' la foto e bisognava cliccare fuori. */
@@ -8251,11 +8255,11 @@ async function salvaStat(L, campo, valore){
 
 /* =====================================================================
    TURNO E INCASSO NEL REPORT (29 nov) — solo per le sedi che lo accendono nelle
-   Impostazioni (es. Christmas). Per la giornata si scrivono a mano chi era in turno e,
-   se si vuole, l'incasso vero della cassa; il resto si calcola:
+   Impostazioni (es. Christmas). Per la giornata si scrivono a mano chi era in turno
+   (una persona per riga) e, se si vuole, l'incasso vero della cassa; il resto si calcola:
      · stampe vendute = stampe della giornata − omaggi − scarti (i file digitali no)
      · incasso        = stampe vendute × prezzo (6 €)
-     · quota Frame    = (stampe vendute + omaggi) × 1,50 € + IVA 22 %
+     · quota Frame    = stampe vendute × 1,50 € + omaggi × 1,00 €, più IVA 22 %
    Turno e cassa si salvano come riga "~giornata" della tabella attivita (l'ultima vince):
    passa dalla coda, quindi funziona anche senza linea e sul PC centrale.
    Gli stessi calcoli stanno in report.html: se cambiano qui, vanno cambiati anche là.
@@ -8263,9 +8267,11 @@ async function salvaStat(L, campo, valore){
 function contiSede(ev, sempre){
   const k = (ev || state.event || {}).conti || {};
   const n = (v, d) => (typeof v === "number" && isFinite(v)) ? v : d;
-  const out = { on: !!k.on, prezzo: n(k.prezzo, 6), frame: n(k.frame, 1.5), iva: n(k.iva, 22) };
+  const out = { on: !!k.on, prezzo: n(k.prezzo, 6), frame: n(k.frame, 1.5), omaggio: n(k.omaggio, 1), iva: n(k.iva, 22) };
   return (out.on || sempre) ? out : null;
 }
+// le persone in turno: una per riga (vanno bene anche le virgole, come si scriveva prima)
+function personeTurno(s){ return String(s||"").split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean); }
 function calcolaConti(righe, k, giorn){
   const cent = v => Math.round(v * 100) / 100;
   let vendute = 0, omaggi = 0;
@@ -8273,14 +8279,16 @@ function calcolaConti(righe, k, giorn){
     vendute += Math.max(0, (r.stampe||0) - (r.omaggi||0) - (r.scarti||0));
     omaggi  += (r.omaggi||0);
   });
-  const frameStampe = vendute + omaggi;
   const incasso = cent(vendute * k.prezzo);
-  const frameImp = cent(frameStampe * k.frame);
+  const frameVendute = cent(vendute * k.frame);
+  const frameOmaggi = cent(omaggi * k.omaggio);
+  const frameImp = cent(frameVendute + frameOmaggi);
   const frameIva = cent(frameImp * k.iva / 100);
   const cassa = (giorn && typeof giorn.cassa === "number") ? cent(giorn.cassa) : null;
-  return { prezzo:k.prezzo, frame:k.frame, iva:k.iva, turno: (giorn && giorn.turno) || "",
+  const turno = (giorn && giorn.turno) || "";
+  return { prezzo:k.prezzo, frame:k.frame, omaggio:k.omaggio, iva:k.iva, turno, persone: personeTurno(turno),
            vendute, omaggi, incasso, cassa, differenza: cassa === null ? null : cent(cassa - incasso),
-           frameStampe, frameImp, frameIva, frameTot: cent(frameImp + frameIva) };
+           frameVendute, frameOmaggi, frameImp, frameIva, frameTot: cent(frameImp + frameIva) };
 }
 const euro = v => (v==null || !isFinite(v)) ? "—" : v.toLocaleString("it-IT", {style:"currency", currency:"EUR"});
 const giornataConti = {};          // servizio -> {turno, cassa}: l'ultima cosa scritta da QUESTO PC
@@ -8309,11 +8317,10 @@ function righeContiDaReport(){
   const d = datiReport();
   return Object.keys(d).map(L=>({stampe: stampeGiornata(d[L]), omaggi: d[L].omaggi||0, scarti: d[L].scarti||0}));
 }
-// il riquadro dentro il Report giornata (si ridisegna quando cambiano omaggi/scarti o la cassa)
+// i numeri dentro il Report giornata (si ridisegnano quando cambiano omaggi/scarti o la cassa)
 function htmlConti(c){
   const riga = (a, b, forte) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:3px 0">
       <span style="color:var(--muted)">${a}</span><span style="font-family:var(--mono);${forte?"font-weight:800":""}">${b}</span></div>`;
-  const pz = v => v.toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2});
   const diff = c.differenza;
   return `
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
@@ -8325,8 +8332,9 @@ function htmlConti(c){
       </div>
       <div>
         <h4 style="margin:0 0 6px">Quota Frame</h4>
-        ${riga(`${c.frameStampe} stampe (${c.vendute} vendute + ${c.omaggi} omaggi) × ${pz(c.frame)} €`, euro(c.frameImp))}
-        ${riga(`IVA ${pz(c.iva).replace(/,00$/,"")} %`, euro(c.frameIva))}
+        ${riga(`${c.vendute} stampe vendute × ${euro(c.frame)}`, euro(c.frameVendute))}
+        ${riga(`${c.omaggi} omaggi × ${euro(c.omaggio)}`, euro(c.frameOmaggi))}
+        ${riga(`IVA ${String(c.iva).replace(".", ",")} %`, euro(c.frameIva))}
         ${riga("Totale alla Frame", euro(c.frameTot), true)}
       </div>
     </div>`;
@@ -8338,21 +8346,27 @@ async function sezioneConti(){
   const g = await leggiGiornataConti(sid);
   if(!cloud.servizio || cloud.servizio.id !== sid) return;
   box.hidden = false;
+  /* Prima gli incassi (con la cassa vera, facoltativa), sotto il turno con le persone in
+     colonna: una per riga. */
   box.innerHTML = `
-    <h4 style="margin:0 0 8px">Turno e incasso</h4>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px">
-      <label style="flex:2;min-width:220px">In turno oggi (nome e cognome)<br>
-        <input type="text" id="ctTurno" style="width:100%" placeholder="Es. Mario Rossi, Anna Bianchi"></label>
-      <label style="flex:1;min-width:140px">Cassa vera (€, facoltativa)<br>
-        <input type="number" id="ctCassa" min="0" step="0.5" style="width:100%;text-align:right;font-family:var(--mono)" placeholder="—"></label>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
+      <h4 style="margin:0;flex:1">Incasso e quota Frame</h4>
+      <label style="color:var(--muted);font-size:13px">Cassa vera (€, facoltativa)
+        <input type="number" id="ctCassa" min="0" step="0.5" style="width:110px;text-align:right;font-family:var(--mono);margin-left:6px" placeholder="—"></label>
     </div>
-    <div id="ctNumeri"></div>`;
-  $("ctTurno").value = g.turno || "";
+    <div id="ctNumeri"></div>
+    <h4 style="margin:16px 0 6px">Turno</h4>
+    <textarea id="ctTurno" rows="3" style="width:100%;resize:vertical;font:inherit;line-height:1.5;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px"
+      placeholder="Una persona per riga, nome e cognome:&#10;Mario Rossi&#10;Anna Bianchi"></textarea>`;
+  $("ctTurno").value = personeTurno(g.turno).join("\n");
+  $("ctTurno").rows = Math.max(3, personeTurno(g.turno).length + 1);
   $("ctCassa").value = (typeof g.cassa === "number") ? g.cassa : "";
-  const ridisegna = ()=>{ const cassa = $("ctCassa").value === "" ? null : Math.max(0, +$("ctCassa").value || 0);
-    $("ctNumeri").innerHTML = htmlConti(calcolaConti(righeContiDaReport(), k, {turno:$("ctTurno").value, cassa})); };
-  const salva = ()=>{ const cassa = $("ctCassa").value === "" ? null : Math.max(0, +$("ctCassa").value || 0);
-    salvaGiornataConti(sid, {turno: $("ctTurno").value.trim(), cassa}); ridisegna(); toast("Turno e incasso salvati"); };
+  const cassaScritta = ()=> $("ctCassa").value === "" ? null : Math.max(0, +$("ctCassa").value || 0);
+  const ridisegna = ()=>{ $("ctNumeri").innerHTML = htmlConti(calcolaConti(righeContiDaReport(), k, {turno:$("ctTurno").value, cassa:cassaScritta()})); };
+  const salva = ()=>{
+    salvaGiornataConti(sid, {turno: personeTurno($("ctTurno").value).join("\n"), cassa: cassaScritta()});
+    ridisegna(); toast("Turno e incasso salvati");
+  };
   $("ctTurno").onchange = salva; $("ctCassa").onchange = salva;
   $("ctCassa").oninput = ridisegna;
   ridisegna();
@@ -8554,11 +8568,12 @@ $("statsCsv").onclick = ()=>{
     const cassa = $("ctCassa").value === "" ? null : Math.max(0, +$("ctCassa").value || 0);
     const c = calcolaConti(righeContiDaReport(), kC, {turno: $("ctTurno").value.trim(), cassa});
     const n = v => v==null ? "" : String(v).replace(".", ",");
-    csv += "\nIn turno;" + c.turno.replace(/;/g, ",") + "\n" +
-           "Stampe vendute;" + c.vendute + "\nPrezzo stampa;" + n(c.prezzo) + "\nIncasso;" + n(c.incasso) + "\n" +
+    csv += "\nStampe vendute;" + c.vendute + "\nPrezzo stampa;" + n(c.prezzo) + "\nIncasso;" + n(c.incasso) + "\n" +
            "Cassa vera;" + n(c.cassa) + "\nDifferenza;" + n(c.differenza) + "\n" +
-           "Stampe per la Frame (vendute + omaggi);" + c.frameStampe + "\nQuota Frame senza IVA;" + n(c.frameImp) + "\n" +
-           "IVA " + n(c.iva) + "%;" + n(c.frameIva) + "\nTotale alla Frame;" + n(c.frameTot) + "\n";
+           "Frame: stampe vendute x " + n(c.frame) + ";" + n(c.frameVendute) + "\n" +
+           "Frame: omaggi (" + c.omaggi + ") x " + n(c.omaggio) + ";" + n(c.frameOmaggi) + "\n" +
+           "Quota Frame senza IVA;" + n(c.frameImp) + "\nIVA " + n(c.iva) + "%;" + n(c.frameIva) + "\nTotale alla Frame;" + n(c.frameTot) + "\n" +
+           "\nTurno\n" + c.persone.map(x=>x.replace(/;/g, ",")).join("\n") + "\n";
   }
   const nome = "report_"+((cloud.sede?cloud.sede.nome:"faylive").replace(/\W+/g,"_"))+
                "_"+(cloud.servizio? cloud.servizio.data_servizio : "oggi")+".csv";
@@ -8728,26 +8743,35 @@ function pdfReport(titolo, blocchi, sotto){
     y += 86;
 
     /* TURNO E INCASSO (29 nov): solo per le sedi che lo usano (es. Christmas). b.conti viene
-       da calcolaConti, uguale in pc.html e report.html. */
+       da calcolaConti, uguale in pc.html e report.html. Prima incasso e quota Frame, sotto
+       il turno con una persona per riga. */
     if(b.conti){
       const c = b.conti;
       const pz = v => Number(v).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2});
       const eu = v => (v==null) ? "—" : pz(v) + " €";
       const X2 = M + 280, VS = M + 252, VD = DX - 8;
-      pdf.riquadro(M-4, y, DX-M+8, 104, 0.96);
-      pdf.testo(M+8, y+16, "TURNO E INCASSO", 8.5, true, 0.4);
-      pdf.testo(M+8, y+33, "In turno: " + (c.turno || "non scritto"), 10.5, !!c.turno, c.turno ? 0 : 0.45);
-      let yy = y + 54;
+      const persone = (c.persone && c.persone.length) ? c.persone : [];
+      const alto = 141 + Math.max(1, persone.length) * 14;      // spazio per i numeri + una riga per persona
+      if(y + alto > FONDO) pagina();
+      pdf.riquadro(M-4, y, DX-M+8, alto, 0.96);
+      pdf.testo(M+8, y+16, "INCASSO E QUOTA FRAME", 8.5, true, 0.4);
+      let yy = y + 36;
       pdf.testo(M+8, yy, "Incasso", 9.5, true); yy += 15;
       pdf.testo(M+8, yy, c.vendute + " stampe vendute × " + eu(c.prezzo), 9, false, 0.3); pdf.destra(VS, yy, eu(c.incasso), 10.5, true); yy += 14;
       pdf.testo(M+8, yy, "Cassa vera", 9, false, 0.3); pdf.destra(VS, yy, c.cassa===null ? "non scritta" : eu(c.cassa), 9.5, false, c.cassa===null ? 0.45 : 0); yy += 14;
       if(c.cassa!==null){ pdf.testo(M+8, yy, "Differenza", 9, false, 0.3); pdf.destra(VS, yy, (c.differenza>0?"+":"") + eu(c.differenza), 9.5, true); }
-      yy = y + 54;
-      pdf.testo(X2, yy, "Quota Frame (vendute + omaggi)", 9.5, true); yy += 15;
-      pdf.testo(X2, yy, c.frameStampe + " stampe × " + eu(c.frame), 9, false, 0.3); pdf.destra(VD, yy, eu(c.frameImp), 9.5); yy += 14;
+      yy = y + 36;
+      pdf.testo(X2, yy, "Quota Frame", 9.5, true); yy += 15;
+      pdf.testo(X2, yy, c.vendute + " stampe vendute × " + eu(c.frame), 9, false, 0.3); pdf.destra(VD, yy, eu(c.frameVendute), 9.5); yy += 14;
+      pdf.testo(X2, yy, c.omaggi + " omaggi × " + eu(c.omaggio), 9, false, 0.3); pdf.destra(VD, yy, eu(c.frameOmaggi), 9.5); yy += 14;
       pdf.testo(X2, yy, "IVA " + String(c.iva).replace(".", ",") + " %", 9, false, 0.3); pdf.destra(VD, yy, eu(c.frameIva), 9.5); yy += 14;
       pdf.testo(X2, yy, "Totale alla Frame", 9, true); pdf.destra(VD, yy, eu(c.frameTot), 10.5, true);
-      y += 118;
+      yy = y + 118;
+      pdf.linea(M+8, yy-12, DX-8, yy-12, 0.4, 0.8);
+      pdf.testo(M+8, yy, "Turno", 9.5, true); yy += 15;
+      if(persone.length) persone.forEach(p=>{ pdf.testo(M+16, yy, p, 10); yy += 14; });
+      else { pdf.testo(M+16, yy, "non scritto", 9.5, false, 0.45); yy += 14; }
+      y += alto + 16;
     }
 
     if(!b.righe.length){
@@ -8836,10 +8860,10 @@ $("statsWa").onclick = async ()=>{
     const testo = `Report giornata — ${sede}, ${dLunga}\n` +
       righe.map(r=>`Rullo ${r.lettera}: ${r.vendute} vendute (stampe ${r.stampe}, omaggi ${r.omaggi}, scarti ${r.scarti}, file ${r.file})`).join("\n") +
       `\nTOTALE: ${tot.vendute} vendute (stampe ${tot.stampe}, omaggi ${tot.omaggi}, scarti ${tot.scarti}, file ${tot.file})` +
-      (conti ? `\n\nIn turno: ${conti.turno || "non scritto"}` +
-               `\nIncasso: ${conti.vendute} stampe × ${euro(conti.prezzo)} = ${euro(conti.incasso)}` +
+      (conti ? `\n\nIncasso: ${conti.vendute} stampe × ${euro(conti.prezzo)} = ${euro(conti.incasso)}` +
                (conti.cassa!==null ? `\nCassa vera: ${euro(conti.cassa)} (differenza ${conti.differenza>0?"+":""}${euro(conti.differenza)})` : "") +
-               `\nQuota Frame: ${conti.frameStampe} stampe (vendute + omaggi) × ${euro(conti.frame)} = ${euro(conti.frameImp)} + IVA ${conti.iva}% ${euro(conti.frameIva)} = ${euro(conti.frameTot)}`
+               `\nQuota Frame: ${conti.vendute} vendute × ${euro(conti.frame)} + ${conti.omaggi} omaggi × ${euro(conti.omaggio)} = ${euro(conti.frameImp)} + IVA ${conti.iva}% ${euro(conti.frameIva)} = ${euro(conti.frameTot)}` +
+               `\n\nTurno:` + (conti.persone.length ? conti.persone.map(x=>"\n- " + x).join("") : " non scritto")
              : "");
     const file = new File([byte], nome, {type:"application/pdf"});
     if(navigator.canShare && navigator.canShare({files:[file]})){
@@ -9358,7 +9382,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (14)";
+const VERSIONE = "29 nov 2026 (15)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.

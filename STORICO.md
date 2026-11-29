@@ -34,7 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
-### 29 nov 2026 (14) + report da telefono 29 nov – da provare
+### 29 nov 2026 (15) + report da telefono – da provare
+- **Turno sotto gli incassi**, una persona per riga (casella su più righe; i nomi scritti prima con la virgola si dividono da soli). Ordine ovunque: incasso, quota Frame, turno.
+- **Omaggi alla Frame a 1,00 €** (prima avevo messo 1,50 come le vendute): quota Frame = stampe vendute × 1,50 € + omaggi × 1,00 €, più IVA 22 %. Il prezzo dell'omaggio è una voce nuova nelle Impostazioni.
+- Provato: 26 vendute e 3 omaggi → Frame 39,00 + 3,00 = 42,00 + IVA 9,24 = 51,24 €; PC, PDF e telefono.
+
+### 29 nov 2026 (14) + report da telefono 29 nov
 - **Turno e incasso nel Report giornata**, solo per le sedi che lo accendono: Impostazioni → "Report giornata: turno e incasso" (spento di partenza; prezzo stampa 6 €, quota Frame 1,50 € senza IVA, IVA 22 %, modificabili).
   - Si scrivono a mano: chi era in turno (nome e cognome) e, se si vuole, la cassa vera.
   - Si calcolano: **incasso** = stampe vendute (stampe − omaggi − scarti, i file no) × 6 €, con la differenza dalla cassa vera; **quota Frame** = (stampe vendute + omaggi) × 1,50 € + IVA 22 %.
