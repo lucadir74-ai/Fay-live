@@ -1,3 +1,4 @@
 # Versioni provate sul PC vero: nome | commit | data | nota
 funzionante-2026-11-29 | 4990e1ba02 | 2026-11-29 14:09 | 29 nov 2026 (4) - funziona sul PC vero, con alcuni problemi ancora da sistemare
 funzionante-2026-11-29-2 | 798551d3d9 | 2026-11-29 19:34 | 29 nov 2026 (18) - digitazione e chiusura
+funzionante-2026-11-29-3 | 90fa90c60e | 2026-11-29 19:38 | 29 nov 2026 (18) - aggiornamenti
