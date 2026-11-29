@@ -32,7 +32,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
-### 29 nov 2026 (8) – da provare
+### 29 nov 2026 (9) – da provare
+- **Monitor cliente dopo un F5:** prima, se si ricaricava la pagina, la finestra del monitor restava aperta con le ultime foto ma la pagina diceva "Monitor cliente chiuso" e la TV restava ferma per sempre (visto anche all'evento). Ora la finestra del monitor si fa ritrovare: appena la giornata è caricata la pagina la riprende e fa ripartire lo slideshow ("Monitor cliente ritrovato"). Vale per i monitor aperti dalla (9) in poi; uno aperto con una versione vecchia va chiuso a mano una volta.
+- Il monitor mostra le foto affiancate **del momento in cui le mandi**: se poi cambi la selezione, va ripremuto "Mostra sul monitor" (scelta rimasta com'era).
+
+### 29 nov 2026 (8)
 - **Tasto "-" nella griglia:** non scrive più il trattino nella casella della ricerca (con il trattino dentro i tasti dopo non comandavano più). Se nessuna foto è evidenziata con le frecce ma ci sono foto selezionate, manda sul monitor quelle selezionate (prima non faceva niente). Con una foto evidenziata manda quella, come prima. Scrivere un codice come "A-012" nella casella funziona come prima.
 
 ### 29 nov 2026 (7) – da provare all'evento

@@ -6889,6 +6889,13 @@ async function openMonitor(){
     // restare lì davanti al cliente per tutta la serata
     setTimeout(function(){ var h=d.getElementById("hint"); if(h) h.remove(); }, 20000);
     window.faylivePieno=pieno;
+    /* SE LA PAGINA DI FAY LIVE VIENE RICARICATA (F5) questa finestra resta aperta con l'ultima
+       immagine, ma la pagina nuova non sa che esiste: diceva "Monitor cliente chiuso" e la TV
+       restava ferma per sempre sulle ultime foto. Ogni 2 secondi questa finestra si fa
+       ritrovare dalla pagina che l'ha aperta (anche se e' stata ricaricata). */
+    setInterval(function(){
+      try{ if(window.opener && !window.opener.closed && window.opener.fayliveRitrovaMonitor) window.opener.fayliveRitrovaMonitor(window); }catch(e){}
+    }, 2000);
   })();
   <\/script></body></html>`);
   w.document.close();
@@ -6901,18 +6908,33 @@ async function openMonitor(){
   }catch(_){}
   // se i dettagli schermo non erano ancora pronti, li preparo per la prossima apertura
   if(!schermiPronti) preparaSchermi();
+  collegaMonitor(w);
+  setTimeout(()=>{ try{ const h=w.document.getElementById("hint"); if(h) h.remove(); }catch(_){} }, 9000);
+}
+// la pagina prende in mano la finestra del monitor: appena aperta, o ritrovata dopo un F5
+function collegaMonitor(w){
+  const M=state.monitor;
   const canvas=w.document.getElementById("c");
   M.win=w; M.canvas=canvas; M.ctx=canvas.getContext("2d");
   const fit=()=>{ canvas.width=w.innerWidth*(w.devicePixelRatio||1); canvas.height=w.innerHeight*(w.devicePixelRatio||1); repaintMonitor(); };
   w.addEventListener("resize",fit); fit();
-  setTimeout(()=>{ const h=w.document.getElementById("hint"); if(h) h.remove(); }, 9000);
-  const watch=setInterval(()=>{ if(w.closed){ clearInterval(watch); stopSlideshow(); M.win=null; setMonState("off"); } },800);
+  const watch=setInterval(()=>{ if(w.closed){ clearInterval(watch); if(M.win===w){ stopSlideshow(); M.win=null; setMonState("off"); } } },800);
   // il rullo trasmesso si fissa QUI e cambia solo quando si riavvia lo slideshow:
   // cambiare scheda sul PC non tocca quello che sta vedendo il cliente
   M.letter = state.activeLetter || null;
   setMonState("slideshow");
   startSlideshow();
 }
+/* Chiamata dalla finestra del monitor ogni 2 secondi (vedi sopra). Se questa pagina non ha
+   un monitor collegato — succede dopo un F5 — lo riprende e fa ripartire lo slideshow, ma
+   solo quando la giornata è caricata: prima non ci sarebbe niente da mostrare. */
+window.fayliveRitrovaMonitor = function(w){
+  const M=state.monitor;
+  if(M.win && !M.win.closed) return;
+  if(!cloud.servizio || !state.photos.length) return;
+  try{ collegaMonitor(w); toast("Monitor cliente ritrovato: slideshow ripartito", 5000); }
+  catch(e){ console.warn("[monitor] non riesco a riprendere la finestra del monitor", e); }
+};
 function setMonState(mode){
   const M=state.monitor;
   if(mode!==M.mode) M.since = Date.now();   // da quanto tempo il monitor è fermo su questa cosa
@@ -9138,7 +9160,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (8)";
+const VERSIONE = "29 nov 2026 (9)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
