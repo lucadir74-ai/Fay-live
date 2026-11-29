@@ -67,7 +67,7 @@ if ($Segna) {
   if ($Chiedi) {
     Write-Host ""
     Write-Host "Versione di adesso: $(Etichetta 'HEAD')" -ForegroundColor Cyan
-    Write-Host "(deve essere quella che compare in basso a destra in Fay Live)"
+    Write-Host "(deve essere quella scritta in basso a sinistra in Fay Live, dopo 'Versione:')"
     $Note = Read-Host "Cosa hai provato? (es. monitor sulla TV, stampa, chiusura)"
     $ok = Read-Host "La segno come FUNZIONANTE? S/N"
     if ($ok -notmatch '^[sS]') { Write-Host "Non segnata: non e' cambiato niente."; exit 0 }

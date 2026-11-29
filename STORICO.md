@@ -8,7 +8,7 @@
   oppure `.\strumenti\versioni.ps1 -Segna -Note "cosa è stato provato"` → poi **Push origin**.
   Si segna solo una versione già pubblicata: se ci sono modifiche non ancora passate col Push, il file lo dice e non segna niente.
   Le versioni segnate sono scritte in `strumenti\funzionanti.txt` (si può anche aggiungere una riga a mano, anche dal telefono su GitHub).
-- Il numero in basso a destra in Fay Live (`const VERSIONE` in pc.html) dice quale versione è caricata.
+- Il numero in basso a sinistra in Fay Live (scritta "Versione:") (`const VERSIONE` in pc.html) dice quale versione è caricata.
   Va alzato a ogni consegna, anche dal telefono.
 
 ## Se qualcosa si rompe
