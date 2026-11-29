@@ -5433,6 +5433,12 @@ async function doPrint(set){
     // le copie decise a mano su questo PC valgono per QUESTA stampa: la prossima riparte da 1
     set.forEach(p=>{ if(!p.daStampare) p.copie = 1; });
     if(eranoDaStampare.length) updatePrintQueueBadge();
+    /* (29 nov) Una foto stampata esce dalla selezione, da qualunque punto parta la stampa:
+       dalla barra di selezione e dalla vista insieme succedeva già, dalla foto aperta in
+       grande e dall'anteprima stampa no, e la foto restava selezionata col segno di spunta. */
+    let tolte = 0;
+    set.forEach(p=>{ if(state.selection.delete(p.id)) tolte++; });
+    if(tolte) updateSelBar();
     renderTabs(); paintVisible(); refreshLbStatus();
     set.forEach(p=>{ if(sb && p.dbId) scriviFoto(p.dbId, {stampe:p.prints}); });
     /* STAMPE DI OGGI SU FOTO DI IERI. Il contatore della foto dice quante volte è stata
@@ -9160,7 +9166,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (9)";
+const VERSIONE = "29 nov 2026 (10)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.

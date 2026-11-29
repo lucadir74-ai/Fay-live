@@ -32,6 +32,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 29 nov 2026 (10) – da provare
+- **Foto stampate escono dalla selezione** anche quando la stampa parte dalla foto aperta in grande o dall'anteprima stampa (dalla barra di selezione e dalla vista insieme succedeva già). Le altre foto selezionate restano. Solo se la stampa parte davvero: annullando non cambia niente.
+
 ### Programma 29 nov 2026 n.3 – ✅ provato su questo PC (29 nov, 18:04)
 - Chiusa la finestra nera: prima si chiude il monitor cliente, la pagina mostra per qualche secondo la fascia rossa "FERMO", poi si chiude anche lei (chiusura forzata dopo 8 s, in tutto circa 10 s).
 - **Chiudere Fay Live con una finestra sola:** chiudendo la finestra nera si dovevano chiudere da soli anche Chrome e il monitor cliente (dal 16 nov), ma non succedeva mai. Il controllore che deve chiudere Chrome sbagliava a contare: con un solo Chrome di Fay Live acceso (cioè sempre) il conteggio era vuoto, concludeva "niente da chiudere" e finiva in 1 secondo. Corretto e provato: il Chrome rimasto aperto si è chiuso in 1 secondo. Se Chrome non risponde, dopo 8 secondi (prima 15) viene chiuso per forza.
