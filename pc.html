@@ -1856,6 +1856,13 @@ async function schedaInserita(h){
   catch(_){ return false; }
 }
 let sceltaSchedaForzata = false;
+/* TRACCIA DELL'IMPORT: ogni passo del tasto "Importa cartella" e della finestra di import
+   si scrive nella Console di Chrome (F12) con davanti [import]. Quando "il tasto non fa
+   niente", basta filtrare la Console con  import  per vedere l'ultimo passo fatto e dove
+   si è fermato. Non cambia niente del funzionamento. */
+function tracciaImport(...a){ try{ console.info("%c[import]", "color:#f5b942;font-weight:700", ...a); }catch(_){} }
+window.addEventListener("unhandledrejection", e=>{ tracciaImport("ERRORE non gestito:", e.reason); });
+
 /* Scelta della cartella da importare. Chrome apre la finestra di Windows SOLO nei primi
    secondi dopo un clic: prima di arrivare qui il tasto fa vari controlli (giornata di oggi
    dal cloud, archivio, permesso della scheda) e, se durano troppo o se Chrome ha appena
@@ -1868,6 +1875,7 @@ async function scegliCartellaScheda(){
   catch(err){
     if(err && err.name === "AbortError") return null;                 // l'operatore ha annullato
     console.warn("scelta cartella: serve un clic nuovo", err);
+    tracciaImport("Chrome ha rifiutato la scelta cartella (" + (err && err.name) + "): chiedo un clic nuovo");
   }
   const dlg = $("pickAgainDlg");
   return await new Promise(res=>{
@@ -1894,43 +1902,59 @@ async function scegliCartellaScheda(){
 }
 
 $("btnImport").onclick = async ()=>{
-  if(!window.showDirectoryPicker){ $("fileInput").click(); return; }   // browser vecchi
+  tracciaImport("clic su Importa cartella · versione", VERSIONE, "· centrale:", suCentrale(), "· import già in corso:", importInCorso);
+  try{ await importaCartellaClic(); }
+  catch(err){
+    tracciaImport("ERRORE", err);
+    alert("IMPORTA CARTELLA: errore\n\n" + ((err && err.message) || err) + "\n\n(riferisci questo messaggio)");
+  }
+};
+async function importaCartellaClic(){
+  if(!window.showDirectoryPicker){ tracciaImport("browser senza scelta cartelle: finestra classica"); $("fileInput").click(); return; }   // browser vecchi
   const forza = sceltaSchedaForzata; sceltaSchedaForzata = false;
   const salvata = forza ? null : await permessoScheda();
+  tracciaImport("scheda ricordata:", salvata ? salvata.name : "nessuna / permesso non dato");
   /* La giornata si sistema PRIMA di tutto: se resta aperta una serata passata, la
      finestra dell'archivio e la scelta della cartella si riferirebbero al giorno
      sbagliato. (Il controllo c'è anche in importaFiles: qui è solo più presto.) */
-  if(!(await riportaSuOggiPerImport())) return;
+  if(!(await riportaSuOggiPerImport())){ tracciaImport("fermo: giornata di oggi non aperta"); return; }
+  tracciaImport("giornata ok:", cloud.servizio ? cloud.servizio.data_servizio : "(nessuna aperta)");
   /* La cartella dove finiscono gli originali si decide PRIMA di leggere la scheda:
      se non è a posto qui non si importa, si apre la finestra dell'archivio. */
-  if(!(await archivioProntoPerImport())) return;
+  if(!(await archivioProntoPerImport())){ tracciaImport("fermo: archivio non pronto (finestra archivio)"); return; }
+  tracciaImport("archivio ok");
   let dir = null;
   if(salvata){
     if(await schedaInserita(salvata)){ dir = salvata; toast("Leggo la scheda («" + salvata.name + "»)…"); }
     else toast("Scheda non trovata in «" + salvata.name + "»: inseriscila, oppure scegli la cartella", 7000);
   }
   if(!dir){
+    tracciaImport("apro la scelta della cartella");
     dir = await scegliCartellaScheda();
-    if(!dir) return;                                                   // annullato
+    if(!dir){ tracciaImport("scelta cartella annullata"); return; }    // annullato
     try{ await idb.set(SCHEDA_KEY, dir); }catch(_){}                   // la prossima volta va da sola
     // una sottocartella della macchina (es. 100CANON) cambia nome fra una scheda e l'altra
     if(/^\d{3}[A-Z0-9_]{5}$/i.test(dir.name))
       toast("Ricordo la cartella «" + dir.name + "». Meglio scegliere la scheda intera o DCIM: Altro → Cambia cartella della scheda", 9000);
     else toast("D'ora in poi «Importa cartella» legge da sola «" + dir.name + "»", 6000);
   }
-  if(!(await cartelleCompatibili(dir))) return;
+  if(!(await cartelleCompatibili(dir))){ tracciaImport("fermo: cartella e archivio si sovrappongono"); return; }
+  tracciaImport("cartella:", dir.name);
   /* Teniamo da parte la cartella da cui stiamo importando: a import finito serve per
      accorgersi che la scheda è stata tolta (vedi vegliaScheda in fineImport). */
   state.importSrc = dir;
   try{
     toast("Leggo la cartella…");
-    importaFiles(await leggiCartellaFoto(dir));
+    const trovate = await leggiCartellaFoto(dir);
+    tracciaImport("foto trovate nella cartella:", trovate.length);
+    await importaFiles(trovate);
   }catch(err){
     console.warn("import cartella", err);
+    tracciaImport("cartella non leggibile", err);
     toast("Cartella non leggibile: riprovo con la finestra classica");
     $("fileInput").click();
   }
-};
+}
 
 $("btnCambiaScheda").onclick = ()=>{ sceltaSchedaForzata = true; $("btnImport").onclick(); };
 
@@ -2200,11 +2224,11 @@ async function importaFiles(files){
       + `(${fineImport._elenco ? fineImport._elenco() : ""}).\n\n`
       + `Se stai rimettendo LA STESSA scheda: premi OK e usa la stessa sigla, si recuperano.\n`
       + `Se è un'ALTRA scheda: quelle foto resteranno senza originale (non si potranno stampare in alta qualità).\n\n`
-      + `Continuare con l'import?`)) return;
+      + `Continuare con l'import?`)){ tracciaImport("fermo: annullato per foto senza originale in sospeso"); return; }
   // se è ancora a schermo l'avviso dell'import precedente, sparisce qui
   if(fineImport._attivo && fineImport._chiudi) fineImport._chiudi();
-  if(!files.length){ toast("Nessuna immagine nella cartella"); return; }
-  if(importInCorso){ toast("C'è già un import in corso"); return; }
+  if(!files.length){ tracciaImport("fermo: nessuna immagine"); toast("Nessuna immagine nella cartella", 6000); return; }
+  if(importInCorso){ tracciaImport("fermo: c'è già un import in corso"); toast("C'è già un import in corso", 6000); return; }
   /* Prima di toccare qualsiasi cosa: la giornata dev'essere quella di oggi. Sta qui e
      non solo nel tasto perché da qui passano TUTTI gli import (tasto cartella, finestra
      classica, lettore schede). */
@@ -2252,6 +2276,7 @@ async function importaFiles(files){
   $("ciDesc").value = suggested ? (state.letterDesc[suggested]||"") : "";
 
   const dlg=$("confirmImport"); dlg.showModal();
+  tracciaImport("finestra Importa foto aperta ·", files.length, "foto");
   (sb && ciSel.value === NEW_SEDE ? ciNuova : sb && !ciSel.value ? ciSel : $("ciLetter")).focus();
   const scelta = await new Promise(res=>{
     /* L'errore si scrive DENTRO la finestra: il toast resta sotto la finestra modale (oscurato
@@ -2260,6 +2285,7 @@ async function importaFiles(files){
     const err = $("ciErr"); err.hidden = true; err.textContent = "";
     [ciSel, ciNuova, $("ciData"), $("ciLetter")].forEach(el=> el.style.outline = "");
     const ko = (msg, el)=>{
+      tracciaImport("campo non valido:", msg);
       err.textContent = "⚠ " + msg; err.hidden = false;
       el.focus(); if(el.select && el.type === "text") el.select();
       el.style.outline = "2px solid var(--danger)";
@@ -2267,6 +2293,7 @@ async function importaFiles(files){
       el.addEventListener("change", ()=>{ el.style.outline = ""; err.hidden = true; }, {once:true});
     };
     $("ciYes").onclick=()=>{
+      tracciaImport("clic su Importa nella finestra · sede:", ciSel.value, "· giornata:", $("ciData").value, "· sigla:", $("ciLetter").value);
       let sedeId = null, sedeNome = null;
       const data = $("ciData").value;
       if(sb){
@@ -2295,9 +2322,11 @@ async function importaFiles(files){
        restava acceso fino al ricaricamento della pagina */
     dlg.onclose = ()=> res(null);
   });
-  if(!scelta) return;
+  if(!scelta){ tracciaImport("finestra chiusa senza importare"); return; }
   const L = scelta.L;
-  if(sb && !(await destinazioneImport(scelta))) return;      // apre (o crea) sede e giornata scelte
+  tracciaImport("scelta:", scelta);
+  if(sb && !(await destinazioneImport(scelta))){ tracciaImport("fermo: sede/giornata non aperte"); return; }      // apre (o crea) sede e giornata scelte
+  tracciaImport("sede e giornata pronte");
   if(scelta.desc) state.letterDesc[L] = scelta.desc;
   // e una volta partito resta scritto dove sta andando: rullo e giornata
   if(cloud.servizio) toast(`Importo il rullo ${L} nella giornata del ${dataItaliana(cloud.servizio.data_servizio)}`, 5000);
@@ -2366,7 +2395,8 @@ async function importaFiles(files){
       if(daRiagganciare.length)
         toast(`Riprendo: ${daRiagganciare.length} foto erano senza originale, le recupero`, 5000);
       else if(saltate && !files.length){
-        toast(`Le ${saltate} foto del rullo ${L} hanno già l'originale in archivio: non c'è niente da riprendere`, 6000);
+        tracciaImport("fermo: foto già importate", saltate);
+        toast(`Le ${saltate} foto del rullo ${L} hanno già l'originale in archivio: non c'è niente da riprendere`, 9000);
         return;
       }
     }
@@ -2377,7 +2407,9 @@ async function importaFiles(files){
 
   files.sort((a,b)=>a.lastModified-b.lastModified || a.name.localeCompare(b.name));
   // se online, riserva i numeri dal cloud (atomico tra postazioni); altrimenti locali
+  tracciaImport("chiedo i numeri per", files.length, "foto");
   const startN = await nextNumber(L, files.length);
+  tracciaImport("numeri da", startN);
   let n = (startN!=null) ? startN : (state.counters[L]||0);
   /* Le foto recuperate entrano nello stesso lotto: hanno gia' codice e numero, quello che
      manca e' la copia in archivio e il caricamento dell'originale — cioe' esattamente quello
@@ -2397,7 +2429,8 @@ async function importaFiles(files){
               file:f, thumb:null, ts:f.lastModified, prints:0, exported:false };
     state.photos.push(p); state.byCode.set(p.code,p); batch.push(p);
   }
-  if(!batch.length){ toast("Niente da importare"); return; }
+  if(!batch.length){ tracciaImport("fermo: niente da importare"); toast("Niente da importare", 6000); return; }
+  tracciaImport("parte il lotto:", batch.length, "foto");
   state.counters[L]=n;
   ordinaFoto();
   // ci si sposta sul rullo appena importato: prima, senza più la scheda "Tutte",
@@ -8975,7 +9008,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (1)";
+const VERSIONE = "29 nov 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
