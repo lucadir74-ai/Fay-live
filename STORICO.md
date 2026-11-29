@@ -32,6 +32,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### Programma 29 nov 2026 n.4 – da provare
+- **Niente più "Ripristinare le pagine?"** riaprendo Fay Live: la chiusura con la finestra del PC centrale chiude Chrome per forza, e Chrome alla riapertura lo segnalava. Ora, prima di aprire Chrome, Fay Live segna nelle sue impostazioni che si è chiuso bene (insieme a "dimentica l'ultima stampante", che c'era già). Provato su una copia delle impostazioni.
+
 ### 29 nov 2026 (10) – da provare
 - **Foto stampate escono dalla selezione** anche quando la stampa parte dalla foto aperta in grande o dall'anteprima stampa (dalla barra di selezione e dalla vista insieme succedeva già). Le altre foto selezionate restano. Solo se la stampa parte davvero: annullando non cambia niente.
 

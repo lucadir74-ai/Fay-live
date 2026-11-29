@@ -286,6 +286,9 @@ function Controlla-Stampante {
 # cancella quel ricordo: cosi' stampa sempre sulla predefinita di Windows, cioe' quella che Fay
 # Live controlla all'avvio. Se Chrome e' gia' aperto su questo profilo non si tocca niente
 # (la modifica verrebbe sovrascritta): vale dalla prossima apertura.
+# (29 nov) Nello stesso momento si segna anche che Chrome si e' chiuso bene: chiudendo la
+# finestra del PC centrale Chrome viene chiuso per forza, e alla riapertura chiedeva
+# "Ripristinare le pagine? Chrome non si e' chiuso correttamente".
 function Dimentica-UltimaStampante {
   try {
     $pref = Join-Path $PROFILO_CHROME 'Default\Preferences'
@@ -299,8 +302,16 @@ function Dimentica-UltimaStampante {
     $js = @'
 const fs = require('fs'), f = process.argv[1];
 const p = JSON.parse(fs.readFileSync(f, 'utf8'));
+let cambiato = false;
 if (p.printing && p.printing.print_preview_sticky_settings) {
-  delete p.printing.print_preview_sticky_settings;
+  delete p.printing.print_preview_sticky_settings; cambiato = true;
+}
+// chiuso per forza con la finestra del PC centrale: niente avviso Ripristinare le pagine
+// (qui dentro mai virgolette doppie: PowerShell spezzerebbe il comando passato a node)
+if (p.profile && (p.profile.exit_type !== 'Normal' || p.profile.exited_cleanly !== true)) {
+  p.profile.exit_type = 'Normal'; p.profile.exited_cleanly = true; cambiato = true;
+}
+if (cambiato) {
   fs.writeFileSync(f + '.fay', JSON.stringify(p));
   fs.renameSync(f + '.fay', f);
 }
