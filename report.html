@@ -171,6 +171,7 @@ function calcolaConti(righe, k, giorn){
   const cassa = (giorn && typeof giorn.cassa === "number") ? cent(giorn.cassa) : null;
   const turno = (giorn && giorn.turno) || "";
   return { prezzo:k.prezzo, frame:k.frame, omaggio:k.omaggio, iva:k.iva, turno, persone: personeTurno(turno),
+           proposto: (giorn && giorn.proposto) || null,      // turno preso dall'ultima giornata, non confermato
            vendute, omaggi, incasso, cassa, differenza: cassa === null ? null : cent(cassa - incasso),
            frameVendute, frameOmaggi, frameImp, frameIva, frameTot: cent(frameImp + frameIva) };
 }
@@ -641,7 +642,9 @@ function pdfReport(titolo, blocchi, sotto){
       pdf.testo(X2, yy, "Totale alla Frame", 9, true); pdf.destra(VD, yy, eu(c.frameTot), 10.5, true);
       yy = y + 118;
       pdf.linea(M+8, yy-12, DX-8, yy-12, 0.4, 0.8);
-      pdf.testo(M+8, yy, "Turno", 9.5, true); yy += 15;
+      pdf.testo(M+8, yy, "Turno", 9.5, true);
+      if(c.proposto) pdf.testo(M+48, yy, "(come l'ultima giornata, non confermato)", 8.5, false, 0.45);
+      yy += 15;
       if(persone.length) persone.forEach(p=>{ pdf.testo(M+16, yy, p, 10); yy += 14; });
       else { pdf.testo(M+16, yy, "non scritto", 9.5, false, 0.45); yy += 14; }
       y += alto + 16;

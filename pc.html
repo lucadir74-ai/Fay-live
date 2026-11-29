@@ -8287,6 +8287,7 @@ function calcolaConti(righe, k, giorn){
   const cassa = (giorn && typeof giorn.cassa === "number") ? cent(giorn.cassa) : null;
   const turno = (giorn && giorn.turno) || "";
   return { prezzo:k.prezzo, frame:k.frame, omaggio:k.omaggio, iva:k.iva, turno, persone: personeTurno(turno),
+           proposto: (giorn && giorn.proposto) || null,      // turno preso dall'ultima giornata, non confermato
            vendute, omaggi, incasso, cassa, differenza: cassa === null ? null : cent(cassa - incasso),
            frameVendute, frameOmaggi, frameImp, frameIva, frameTot: cent(frameImp + frameIva) };
 }
@@ -8305,6 +8306,41 @@ async function leggiGiornataConti(sid){
   const mio = giornataConti[sid];
   if(mio && (!dati || (mio.quando||"") > (dati.quando||""))) dati = mio;
   return dati || {turno:"", cassa:null};
+}
+/* TURNO PROPOSTO (29 nov). In una giornata dove il turno non è ancora stato scritto si
+   propone l'ultimo turno della stessa sede: spesso le persone sono le stesse. Non viene
+   salvato finché qualcuno non lo conferma o lo corregge: fino ad allora la casella è gialla
+   e nel PDF c'è scritto "non confermato". */
+async function ultimoTurnoSede(sedeId, primaDi){
+  if(!sb || !sedeId) return null;
+  try{
+    const sv = await conTempo(sb.from("servizi").select("id,data_servizio").eq("sede_id", sedeId)
+                 .lt("data_servizio", primaDi).order("data_servizio",{ascending:false}).limit(30), 8000);
+    if(!sv || sv.error || !sv.data || !sv.data.length) return null;
+    const quando = new Map(sv.data.map(s=>[String(s.id), s.data_servizio]));
+    const r = await conTempo(sb.from("attivita").select("servizio_id,dettaglio,creato_il")
+                .in("servizio_id", sv.data.map(s=>s.id)).eq("azione","~giornata")
+                .order("creato_il",{ascending:false}).limit(200), 8000);
+    if(!r || r.error || !r.data) return null;
+    // per ogni giornata vale la sua ultima riga; si prende la giornata più recente con un turno
+    const visti = new Set(); let meglio = null;
+    for(const a of r.data){
+      const id = String(a.servizio_id); if(visti.has(id)) continue; visti.add(id);
+      let d = null; try{ d = JSON.parse(a.dettaglio || "null"); }catch(_){}
+      if(!d || !personeTurno(d.turno).length) continue;
+      const data = quando.get(id) || "";
+      if(!meglio || data > meglio.data) meglio = {turno: personeTurno(d.turno).join("\n"), data};
+    }
+    return meglio;
+  }catch(_){ return null; }
+}
+// la giornata con il turno, o con quello proposto se non è ancora stato scritto
+async function giornataConProposta(){
+  const sid = cloud.servizio.id;
+  const g = await leggiGiornataConti(sid);
+  if(personeTurno(g.turno).length || !cloud.sede) return g;
+  const u = await ultimoTurnoSede(cloud.sede.id, cloud.servizio.data_servizio);
+  return u ? Object.assign({}, g, {turno: u.turno, proposto: u.data}) : g;
 }
 function salvaGiornataConti(sid, dati){
   dati = Object.assign({}, dati, {quando: new Date().toISOString(), da: nomePostazione()});
@@ -8343,7 +8379,7 @@ async function sezioneConti(){
   const box = $("statsConti"); if(!box || !cloud.servizio) return;
   const k = contiSede(); if(!k){ box.hidden = true; return; }
   const sid = cloud.servizio.id;
-  const g = await leggiGiornataConti(sid);
+  const g = await giornataConProposta();
   if(!cloud.servizio || cloud.servizio.id !== sid) return;
   box.hidden = false;
   /* Prima gli incassi (con la cassa vera, facoltativa), sotto il turno con le persone in
@@ -8355,19 +8391,40 @@ async function sezioneConti(){
         <input type="number" id="ctCassa" min="0" step="0.5" style="width:110px;text-align:right;font-family:var(--mono);margin-left:6px" placeholder="—"></label>
     </div>
     <div id="ctNumeri"></div>
-    <h4 style="margin:16px 0 6px">Turno</h4>
+    <div style="display:flex;align-items:center;gap:10px;margin:16px 0 6px">
+      <h4 style="margin:0">Turno</h4>
+      <span id="ctProposto" style="flex:1;color:#e0a000;font-size:13px" hidden></span>
+      <button id="ctConferma" type="button" class="primary" hidden>Conferma turno</button>
+    </div>
     <textarea id="ctTurno" rows="3" style="width:100%;resize:vertical;font:inherit;line-height:1.5;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px"
       placeholder="Una persona per riga, nome e cognome:&#10;Mario Rossi&#10;Anna Bianchi"></textarea>`;
   $("ctTurno").value = personeTurno(g.turno).join("\n");
   $("ctTurno").rows = Math.max(3, personeTurno(g.turno).length + 1);
   $("ctCassa").value = (typeof g.cassa === "number") ? g.cassa : "";
+  // turno proposto dall'ultima giornata: casella gialla e tasto Conferma finché non lo si conferma o corregge
+  let proposto = g.proposto || null;
+  const statoProposta = ()=>{
+    const on = !!proposto;
+    $("ctTurno").style.borderColor = on ? "#e0a000" : "var(--line)";
+    $("ctTurno").style.boxShadow = on ? "0 0 0 2px rgba(224,160,0,.35)" : "";
+    $("ctProposto").hidden = !on; $("ctConferma").hidden = !on;
+    if(on){ const d = new Date(proposto+"T12:00:00");
+      $("ctProposto").textContent = "Come l'ultima giornata (" + (isNaN(d) ? proposto : d.toLocaleDateString("it-IT",{weekday:"long",day:"numeric",month:"long"})) +
+        "): se è cambiato correggi, se va bene conferma"; }
+  };
   const cassaScritta = ()=> $("ctCassa").value === "" ? null : Math.max(0, +$("ctCassa").value || 0);
   const ridisegna = ()=>{ $("ctNumeri").innerHTML = htmlConti(calcolaConti(righeContiDaReport(), k, {turno:$("ctTurno").value, cassa:cassaScritta()})); };
-  const salva = ()=>{
-    salvaGiornataConti(sid, {turno: personeTurno($("ctTurno").value).join("\n"), cassa: cassaScritta()});
-    ridisegna(); toast("Turno e incasso salvati");
+  /* Salvando la CASSA con un turno ancora solo proposto, il turno non si salva: resta da
+     confermare. Correggendo il turno o premendo Conferma, invece, si salva. */
+  const salva = (conTurno)=>{
+    if(conTurno) proposto = null;
+    salvaGiornataConti(sid, {turno: proposto ? "" : personeTurno($("ctTurno").value).join("\n"), cassa: cassaScritta()});
+    statoProposta(); ridisegna(); toast(conTurno ? "Turno salvato" : "Incasso salvato");
   };
-  $("ctTurno").onchange = salva; $("ctCassa").onchange = salva;
+  $("ctTurno").onchange = ()=> salva(true);
+  $("ctCassa").onchange = ()=> salva(false);
+  $("ctConferma").onclick = ()=> salva(true);
+  statoProposta();
   $("ctCassa").oninput = ridisegna;
   ridisegna();
   box._ridisegna = ridisegna;
@@ -8375,7 +8432,7 @@ async function sezioneConti(){
 // per PDF e WhatsApp: i conti della giornata aperta, o null se la sede non li usa
 async function contiGiornataAperta(){
   const k = contiSede(); if(!k || !cloud.servizio) return null;
-  const g = await leggiGiornataConti(cloud.servizio.id);
+  const g = await giornataConProposta();
   return calcolaConti(righeContiDaReport(), k, g);
 }
 $("evContiOn").onchange = ()=>{ $("evContiBox").style.display = $("evContiOn").checked ? "" : "none"; };
@@ -8566,14 +8623,16 @@ $("statsCsv").onclick = ()=>{
   const cC = $("statsConti"), kC = contiSede();
   if(kC && cC && !cC.hidden && $("ctTurno")){
     const cassa = $("ctCassa").value === "" ? null : Math.max(0, +$("ctCassa").value || 0);
-    const c = calcolaConti(righeContiDaReport(), kC, {turno: $("ctTurno").value.trim(), cassa});
+    const c = calcolaConti(righeContiDaReport(), kC, {turno: $("ctTurno").value.trim(), cassa,
+                                                      proposto: ($("ctConferma") && !$("ctConferma").hidden) ? "si" : null});
     const n = v => v==null ? "" : String(v).replace(".", ",");
     csv += "\nStampe vendute;" + c.vendute + "\nPrezzo stampa;" + n(c.prezzo) + "\nIncasso;" + n(c.incasso) + "\n" +
            "Cassa vera;" + n(c.cassa) + "\nDifferenza;" + n(c.differenza) + "\n" +
            "Frame: stampe vendute x " + n(c.frame) + ";" + n(c.frameVendute) + "\n" +
            "Frame: omaggi (" + c.omaggi + ") x " + n(c.omaggio) + ";" + n(c.frameOmaggi) + "\n" +
            "Quota Frame senza IVA;" + n(c.frameImp) + "\nIVA " + n(c.iva) + "%;" + n(c.frameIva) + "\nTotale alla Frame;" + n(c.frameTot) + "\n" +
-           "\nTurno\n" + c.persone.map(x=>x.replace(/;/g, ",")).join("\n") + "\n";
+           "\nTurno" + (c.proposto ? ";come l'ultima giornata, non confermato" : "") + "\n" +
+           c.persone.map(x=>x.replace(/;/g, ",")).join("\n") + "\n";
   }
   const nome = "report_"+((cloud.sede?cloud.sede.nome:"faylive").replace(/\W+/g,"_"))+
                "_"+(cloud.servizio? cloud.servizio.data_servizio : "oggi")+".csv";
@@ -8768,7 +8827,9 @@ function pdfReport(titolo, blocchi, sotto){
       pdf.testo(X2, yy, "Totale alla Frame", 9, true); pdf.destra(VD, yy, eu(c.frameTot), 10.5, true);
       yy = y + 118;
       pdf.linea(M+8, yy-12, DX-8, yy-12, 0.4, 0.8);
-      pdf.testo(M+8, yy, "Turno", 9.5, true); yy += 15;
+      pdf.testo(M+8, yy, "Turno", 9.5, true);
+      if(c.proposto) pdf.testo(M+48, yy, "(come l'ultima giornata, non confermato)", 8.5, false, 0.45);
+      yy += 15;
       if(persone.length) persone.forEach(p=>{ pdf.testo(M+16, yy, p, 10); yy += 14; });
       else { pdf.testo(M+16, yy, "non scritto", 9.5, false, 0.45); yy += 14; }
       y += alto + 16;
@@ -8863,7 +8924,8 @@ $("statsWa").onclick = async ()=>{
       (conti ? `\n\nIncasso: ${conti.vendute} stampe × ${euro(conti.prezzo)} = ${euro(conti.incasso)}` +
                (conti.cassa!==null ? `\nCassa vera: ${euro(conti.cassa)} (differenza ${conti.differenza>0?"+":""}${euro(conti.differenza)})` : "") +
                `\nQuota Frame: ${conti.vendute} vendute × ${euro(conti.frame)} + ${conti.omaggi} omaggi × ${euro(conti.omaggio)} = ${euro(conti.frameImp)} + IVA ${conti.iva}% ${euro(conti.frameIva)} = ${euro(conti.frameTot)}` +
-               `\n\nTurno:` + (conti.persone.length ? conti.persone.map(x=>"\n- " + x).join("") : " non scritto")
+               `\n\nTurno` + (conti.proposto ? " (come l'ultima giornata, non confermato)" : "") + ":" +
+               (conti.persone.length ? conti.persone.map(x=>"\n- " + x).join("") : " non scritto")
              : "");
     const file = new File([byte], nome, {type:"application/pdf"});
     if(navigator.canShare && navigator.canShare({files:[file]})){

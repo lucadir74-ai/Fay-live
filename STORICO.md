@@ -38,6 +38,7 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 - **Turno sotto gli incassi**, una persona per riga (casella su più righe; i nomi scritti prima con la virgola si dividono da soli). Ordine ovunque: incasso, quota Frame, turno.
 - **Omaggi alla Frame a 1,00 €** (prima avevo messo 1,50 come le vendute): quota Frame = stampe vendute × 1,50 € + omaggi × 1,00 €, più IVA 22 %. Il prezzo dell'omaggio è una voce nuova nelle Impostazioni.
 - Provato: 26 vendute e 3 omaggi → Frame 39,00 + 3,00 = 42,00 + IVA 9,24 = 51,24 €; PC, PDF e telefono.
+- **Turno proposto:** in una giornata nuova la casella si riempie con l'ultimo turno della stessa sede, gialla, con "Come l'ultima giornata (data): se è cambiato correggi, se va bene conferma" e il tasto **Conferma turno**. Si salva solo confermando o correggendo (scrivere solo la cassa non lo salva). Finché non è confermato, PDF, WhatsApp e CSV scrivono "come l'ultima giornata, non confermato"; il report da telefono mostra solo i turni confermati. Provato: proposta, cassa senza turno, conferma, correzione.
 
 ### 29 nov 2026 (14) + report da telefono 29 nov
 - **Turno e incasso nel Report giornata**, solo per le sedi che lo accendono: Impostazioni → "Report giornata: turno e incasso" (spento di partenza; prezzo stampa 6 €, quota Frame 1,50 € senza IVA, IVA 22 %, modificabili).
