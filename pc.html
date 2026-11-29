@@ -4676,6 +4676,18 @@ function paintVisible(){
   }
 }
 wrap.addEventListener("scroll", paintVisible, {passive:true});
+/* LA CASELLA DI RICERCA NON LAMPEGGIA PIU' (29 nov). Il cursore sta fisso nella ricerca
+   (bordo giallo). Un clic su una foto glielo toglieva per un attimo (bordo spento) e subito
+   dopo cursoreSuRicerca ce lo rimetteva (bordo acceso): a ogni foto selezionata la casella
+   lampeggiava. Ora il clic nella griglia non sposta il cursore; selezione, doppio clic e
+   clic destro funzionano come prima. La barra di scorrimento resta libera. */
+wrap.addEventListener("mousedown", e=>{
+  if(e.button !== 0) return;
+  if(document.activeElement !== $("searchBox")) return;
+  const r = wrap.getBoundingClientRect();
+  if(e.clientX >= r.left + wrap.clientWidth) return;        // clic sulla barra di scorrimento
+  e.preventDefault();
+});
 addEventListener("resize", layoutGrid);
 
 /* ---------- ricerca ---------- */
@@ -9166,7 +9178,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (10)";
+const VERSIONE = "29 nov 2026 (11)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.

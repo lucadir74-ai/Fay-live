@@ -32,6 +32,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 29 nov 2026 (11) – da provare
+- **La casella di ricerca non lampeggia più** quando si selezionano le foto: il clic su una foto le toglieva il cursore per un attimo (bordo giallo spento) e subito glielo ridava. Ora il clic nella griglia non sposta il cursore. Provato con un clic vero: selezione, doppio clic per aprire la foto in grande e cursore sempre nella casella.
+
 ### Programma 29 nov 2026 n.4 – da provare
 - **Niente più "Ripristinare le pagine?"** riaprendo Fay Live: la chiusura con la finestra del PC centrale chiude Chrome per forza, e Chrome alla riapertura lo segnalava. Ora, prima di aprire Chrome, Fay Live segna nelle sue impostazioni che si è chiuso bene (insieme a "dimentica l'ultima stampante", che c'era già). Provato su una copia delle impostazioni.
 
