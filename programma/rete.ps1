@@ -332,7 +332,12 @@ function Apri-Browser($url) {
   # solo comparire la barra di avviso di Chrome ("segnalazione non supportata").
   $argomenti = @("--user-data-dir=`"$PROFILO_CHROME`"", "--kiosk-printing", "--no-first-run", "--no-default-browser-check")
   if ("$url" -like "http://$($IP_CENTRALE):*") { $argomenti += "--unsafely-treat-insecure-origin-as-secure=http://$($IP_CENTRALE):$PORTA" }
-  Start-Process $chrome -ArgumentList ($argomenti + @($url))
+  # MODALITA' APP (29 nov): Fay Live si apre in una finestra senza schede ne' barra degli
+  # indirizzi, che nella barra di Windows ha la sua icona (quella di Fay Live) e non quella di
+  # Chrome: prima c'erano due icone di Chrome uguali (Fay Live e il Chrome normale del PC).
+  # Il monitor cliente, aperto dalla pagina, finisce sotto la stessa icona.
+  $argomenti += @("--start-maximized", "--app=$url")
+  Start-Process $chrome -ArgumentList $argomenti
 }
 
 # La finestra nera del PC centrale va solo tenuta accesa: quando si apre Fay Live la si riduce
