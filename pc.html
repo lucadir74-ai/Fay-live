@@ -4387,8 +4387,19 @@ function friendlyErr(err, code){
     return `${code}: il file su disco è cambiato o non è più raggiungibile dopo l'import (copia ancora in corso? cartella spostata?). Attendi la fine della copia e reimporta la cartella.`;
   return `Errore aprendo ${code}: ${err && err.message ? err.message : err}`;
 }
-async function getBig(p, maxSide=1920){
-  if(bigCache.has(p.id)){ const b=bigCache.get(p.id); bigCache.delete(p.id); bigCache.set(p.id,b); return b; }
+/* UNA SOLA DECODIFICA PER FOTO (29 nov). Sul PC centrale le foto importate da lì si
+   aprono dall'originale (decine di MB): ogni freccia chiedeva la stessa foto tre volte
+   in parallelo (visualizzatore, monitor cliente, precarico) e la decodificava tre volte.
+   Ora chi arriva mentre la foto è già in lavorazione aspetta quella, non ne avvia un'altra. */
+const bigInCorso = new Map(); // id -> Promise<ImageBitmap>
+function getBig(p, maxSide=1920){
+  if(bigCache.has(p.id)){ const b=bigCache.get(p.id); bigCache.delete(p.id); bigCache.set(p.id,b); return Promise.resolve(b); }
+  if(bigInCorso.has(p.id)) return bigInCorso.get(p.id);
+  const pr = caricaBig(p, maxSide).finally(()=>{ bigInCorso.delete(p.id); });
+  bigInCorso.set(p.id, pr);
+  return pr;
+}
+async function caricaBig(p, maxSide){
   let bmp;
   const grande = p.file || p.arch ? null : await ensurePreview(p);   // scarica la 1280 se serve
   if(grande || p.preview){
@@ -4739,8 +4750,10 @@ $("searchBox").addEventListener("keydown", e=>{
   if($("lightbox").classList.contains("open") && (e.key==="ArrowRight" || e.key==="ArrowLeft")){
     e.preventDefault(); e.stopPropagation();
     $(e.key==="ArrowRight" ? "lbNext" : "lbPrev").click();
-    const p = fotoAperta();
-    if(p) $("searchBox").value = p.code;   // la casella segue la foto, senza rilanciare la ricerca
+    /* La casella NON si riempie più col codice della foto (29 nov): con un testo dentro,
+       spazio, M e T finivano scritti nella casella invece di segnare/migliorare/tagliare.
+       Si svuota anche se c'era il codice appena cercato: i tasti tornano tutti comandi. */
+    if(e.target.value){ e.target.value = ""; e.target.classList.remove("multi"); }
   }
 });
 
@@ -6944,11 +6957,17 @@ function avviaGiroSlideshow(){
 }
 function stopTimer(){ const M=state.monitor; if(M.timer){ clearInterval(M.timer); M.timer=null; } }
 function stopSlideshow(){ stopTimer(); }
+/* VINCE L'ULTIMA FOTO CHIESTA (29 nov). Scorrendo con le frecce si chiedono più foto di
+   fila; sul PC centrale (originali pesanti) arrivavano pronte in ordine sparso e il monitor
+   cliente finiva su una foto vecchia, diversa da quella aperta sul PC. */
+let monSeq = 0;
 async function paintMonitorPhoto(p, withCode){
   const M=state.monitor; if(!M.ctx) return;
+  const my = ++monSeq;
   let bmp;
   try{ bmp=await getBig(p, 2200); }
   catch(err){ console.error("monitor", p.code, err); return; }
+  if(my !== monSeq) return;          // nel frattempo è stata chiesta un'altra foto
   if(!M.win || M.win.closed) return;
   const cw=M.canvas.width, ch=M.canvas.height;
   const dmn=dimCrop(bmp,p);
@@ -6975,6 +6994,7 @@ function layoutFor(n){
    non era in cache, il cliente vedeva la schermata riempirsi una foto alla volta. */
 async function drawTilePage(page, expectMode, withInfo){
   const M=state.monitor; if(!M.ctx) return;
+  monSeq++;      // una foto singola ancora in caricamento non deve coprire questa pagina
   // 1) tutte le immagini della pagina, in parallelo: chi fallisce lascia la cella vuota
   const bmps = await Promise.all(page.map(p => getBig(p, 1400).catch(()=>null)));
   // 2) nel frattempo la pagina può essere stata superata (cambio modo, monitor chiuso):
@@ -9043,7 +9063,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (3)";
+const VERSIONE = "29 nov 2026 (4)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
