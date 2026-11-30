@@ -33,8 +33,13 @@
   <div class="stato" id="stato">Controllo...</div>
   <a class="online" href="https://fay-live.vercel.app/pc.html" target="_blank" rel="noopener">Apri la versione online di Fay Live (legge direttamente dal cloud)</a>
 
+  <h2>Porta qui una sede</h2>
+  <p>Con il <b>cloud automatico spento</b> (di serie) questo PC mostra solo le sue sedi. Per lavorare su una sede che c'&egrave; gi&agrave; sul cloud, con le sue mascherine, il logo e le impostazioni, scrivi il nome e premi il tasto: arriva solo quella, le altre restano nascoste.</p>
+  <div class="giornata"><input id="nomeSede" placeholder="Nome della sede (es. Nautilus)" style="flex:1;min-width:200px;padding:9px;border:1px solid #c8cdd6;border-radius:8px;font-size:14px"><button id="portaSede">Porta qui</button></div>
+  <div class="avanza" id="esitoSede"></div>
+
   <h2>Dal cloud a questo PC</h2>
-  <p>Con internet, questo PC porta qui da solo le giornate recenti (ultimi 14 giorni) che gli mancano, con le anteprime: ci pensa ogni 5 minuti. Questo elenco serve per le giornate pi&ugrave; vecchie, per scaricare gli originali (file pesanti) o per ritirare subito una giornata senza aspettare. Non cancella niente e non cambia quello che c'&egrave; gi&agrave;.</p>
+  <p>Con internet e il cloud automatico acceso, questo PC porta qui da solo le giornate recenti (ultimi 14 giorni) che gli mancano, con le anteprime: ci pensa ogni 5 minuti. Questo elenco serve per le giornate pi&ugrave; vecchie, per scaricare gli originali (file pesanti) o per ritirare subito una giornata senza aspettare. Non cancella niente e non cambia quello che c'&egrave; gi&agrave;.</p>
   <label class="orig"><input type="checkbox" id="orig"> scarica anche gli originali (file pesanti: serve una buona connessione)</label>
   <div class="avanza" id="avanza"></div>
   <div id="cloud"></div>
@@ -134,12 +139,31 @@
   function aggiornaStato() {
     fetch("/stato").then(function (r) { return r.json(); }).then(function (s) {
       statoEl.textContent = "";
-      var i = document.createElement("span"); i.className = s.cloud ? "on" : "off";
-      i.textContent = s.cloud ? "Internet: collegato" : "Internet: non collegato (l'invio parte appena torna la linea)";
+      var i = document.createElement("span");
+      if (s.cloudAuto === false) {
+        i.className = "off";
+        i.textContent = "Cloud automatico SPENTO: niente sale da solo (si accende da Fay Live: Altro > Cloud automatico)";
+      } else {
+        i.className = s.cloud ? "on" : "off";
+        i.textContent = s.cloud ? "Internet: collegato" : "Internet: non collegato (l'invio parte appena torna la linea)";
+      }
       statoEl.appendChild(i);
       statoEl.appendChild(document.createTextNode(" · da inviare al cloud: " + s.daInviare + " righe, " + s.fileDaInviare + " file"));
     }).catch(function () { statoEl.textContent = "Stato non disponibile"; });
   }
+
+  /* ---- porta qui una sede ---- */
+  document.getElementById("portaSede").onclick = function () {
+    var nome = document.getElementById("nomeSede").value.trim();
+    var esito = document.getElementById("esitoSede"), btn = this;
+    if (!nome) return;
+    btn.disabled = true; erroreEl.textContent = ""; esito.style.display = "block"; esito.textContent = "Cerco la sede sul cloud...";
+    post("/centrale/porta-sede", { nome: nome }).then(function (d) {
+      esito.textContent = d.trovata ? "Fatto: la sede \"" + d.nome + "\" è su questo PC" + (d.file ? " con " + d.file + " file (mascherine, logo, impostazioni)" : "") + ". Ricarica Fay Live (F5) e sceglila dalla tendina."
+                                    : (d.motivo ? "Non riuscito: " + d.motivo : "Sul cloud non c'è una sede con questo nome.");
+    }).catch(function (e) { esito.textContent = "Non riuscito: " + e.message; })
+      .then(function () { btn.disabled = false; });
+  };
 
   caricaCloud(); caricaSu(); aggiornaStato(); seguiScarico();
   setInterval(aggiornaStato, 4000);

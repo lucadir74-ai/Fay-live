@@ -51,6 +51,25 @@ db.exec(`CREATE TABLE IF NOT EXISTS da_inviare (tab TEXT, chiave TEXT, op TEXT, 
          CREATE TABLE IF NOT EXISTS stato (k TEXT PRIMARY KEY, v TEXT);
          CREATE TABLE IF NOT EXISTS origine_cloud (tab TEXT, chiave TEXT, PRIMARY KEY(tab, chiave));`);
 const SPECCHIATE = new Set(["sedi", "servizi", "rulli", "foto", "attivita"]);
+/* INTERRUTTORE "CLOUD AUTOMATICO" (30 nov) — SPENTO DI SERIE.
+   Agli eventi si lavora offline: il PC centrale non deve scaricare dal cloud le altre sedi
+   e le loro giornate, e non deve mandare su niente da solo. Da spento:
+   · niente sedi, giornate, mascherine scaricate dal cloud;
+   · niente specchio verso il cloud: quello che cambia qui resta in coda, NON si perde, e sale
+     tutto quando lo si accende;
+   · le giornate nuove nascono "solo numeri" (come senza linea);
+   · la tendina delle sedi mostra solo le sedi di QUESTO PC (vedi sedeQui).
+   Lo si accende da Fay Live sul PC centrale: Altro > "Cloud automatico" (serve per i tablet
+   e per il report degli organizzatori). Vale per questo PC, non per la sede. */
+const cloudAuto = () => { const r = db.prepare("SELECT v FROM stato WHERE k = 'cloud_auto'").get(); return !!r && r.v === "1"; };
+/* SEDI DI QUESTO PC: create qui, con almeno una giornata creata qui, o portate qui apposta
+   dalla pagina Cloud. Le altre (arrivate dal cloud da sole) restano nel database ma, con il
+   cloud automatico spento, non compaiono nella tendina. */
+db.exec("CREATE TABLE IF NOT EXISTS sedi_qui (id TEXT PRIMARY KEY)");
+const stSedeQui = db.prepare("INSERT OR IGNORE INTO sedi_qui (id) VALUES (?)");
+const qSedeQui = db.prepare("SELECT 1 FROM sedi_qui WHERE id = ?");
+const segnaSedeQui = id => { if (id !== undefined && id !== null) stSedeQui.run(String(id)); };
+const sedeQui = id => !!qSedeQui.get(String(id));
 const stSegna = db.prepare(`INSERT INTO da_inviare (tab, chiave, op, ver) VALUES (?, ?, ?, 1)
                             ON CONFLICT(tab, chiave) DO UPDATE SET op = excluded.op, ver = da_inviare.ver + 1`);
 const stSegnaFile = db.prepare(`INSERT INTO file_da_inviare (bucket, percorso, ver) VALUES (?, ?, 1)
@@ -408,6 +427,7 @@ async function rest(req, res, url) {
 
   if (metodo === "GET" || metodo === "HEAD") {
     let righe = ordina(righeFiltrate(nome, q, voci), q.get("order"));
+    if (nome === "sedi" && !cloudAuto()) righe = righe.filter(r => sedeQui(r.id));   // cloud automatico spento: solo le sedi di questo PC
     const totale = righe.length;
     const da = Number(q.get("offset") || 0), lim = q.has("limit") ? Number(q.get("limit")) : Infinity;
     righe = righe.slice(da, da + lim);
@@ -430,11 +450,18 @@ async function rest(req, res, url) {
           if (ignora) continue;
           Object.assign(esistente, nuova); salva(nome, esistente); out.push(esistente); continue;
         }
+        /* Mai due sedi con lo stesso nome (maiuscole, spazi e accenti non contano). Con il cloud
+           automatico spento le sedi venute dal cloud sono nascoste: se qualcuno scrive lo stesso
+           nome si riprende QUELLA (stesso identificativo, mascherine e logo) e torna visibile. */
+        if (nome === "sedi" && nuova.nome) {
+          const stessa = [...tab("sedi").values()].find(x => normNome(x.nome) === normNome(nuova.nome));
+          if (stessa) { segnaSedeQui(stessa.id); out.push(stessa); continue; }
+        }
         const riga = Object.assign({}, (PREDEFINITI[nome] || (() => ({})))(), nuova);
         /* REGOLA DELLE PISCINE: una giornata nata senza linea resta "solo numeri" per
            sempre (al cloud salgono solo i conteggi per il report); una nata con la linea
            viene specchiata tutta, anche se la linea poi cade (si rimette in pari dopo). */
-        if (nome === "servizi" && riga.solo_locale === undefined) riga.solo_locale = !statoCloud.online;
+        if (nome === "servizi" && riga.solo_locale === undefined) riga.solo_locale = !(statoCloud.online && cloudAuto());
         if (pk(nome)[0] === "id" && (riga.id === undefined || riga.id === null)) riga.id = crypto.randomUUID();
         if (tab(nome).has(chiaveDi(nome, riga)))
           throw errore(409, "23505", `duplicate key value violates unique constraint "${nome}_pkey"`);
@@ -442,6 +469,8 @@ async function rest(req, res, url) {
           if (u.every(c => riga[c] != null) && primaUguale(nome, u, riga))
             throw errore(409, "23505", `duplicate key value violates unique constraint "${nome}_${u.join("_")}_key"`);
         salva(nome, riga); out.push(riga);
+        if (nome === "sedi") segnaSedeQui(riga.id);              // creata qui: è di questo PC
+        if (nome === "servizi") segnaSedeQui(riga.sede_id);      // una giornata creata qui: la sede è di questo PC
       }
       return out;
     });
@@ -755,7 +784,7 @@ async function chiediCloud(percorso) {
                                                  signal: AbortSignal.timeout(10000) });
   return r;
 }
-async function scaricaDalCloud(silenzioso) {
+async function scaricaDalCloud(silenzioso, soloNome) {
   let sedi;
   try {
     const r = await chiediCloud("/rest/v1/sedi?select=*");
@@ -768,15 +797,22 @@ async function scaricaDalCloud(silenzioso) {
   }
   if (!Array.isArray(sedi)) return;
   statoCloud.online = true;
-  statoCloud.ultimeSedi = Date.now();
+  /* UNA SOLA SEDE (pagina Cloud, "Porta qui una sede"): si prende solo quella, con le sue
+     mascherine, e non si cancella niente delle altre. */
+  if (soloNome !== undefined) {
+    sedi = sedi.filter(x => normNome(x.nome) === normNome(soloNome));
+    if (!sedi.length) return { trovata: false };
+  } else statoCloud.ultimeSedi = Date.now();
   let nuove = 0, unite = 0, tolte = 0;
   const sediNuove = [];
   inTransazione(() => {
     for (const sc of sedi) {
+      if (soloNome !== undefined) segnaSedeQui(sc.id);       // portata qui apposta: è di questo PC
       const locale = tab("sedi").get(String(sc.id));
       if (locale) { Object.assign(locale, sc); salva("sedi", locale, true); continue; }
       // stessa sede creata qui con un altro identificativo: si unisce a quella del cloud
       const doppia = [...tab("sedi").values()].find(x => normNome(x.nome) === normNome(sc.nome));
+      if (doppia && sedeQui(doppia.id)) segnaSedeQui(sc.id); // la sede di questo PC resta di questo PC
       salva("sedi", Object.assign({}, sc), true); nuove++; sediNuove.push(sc);
       db.prepare("INSERT OR IGNORE INTO inviati (tab, chiave) VALUES ('sedi', ?)").run(String(sc.id));
       if (doppia) {
@@ -821,7 +857,7 @@ async function scaricaDalCloud(silenzioso) {
      si tocca. Prima contava solo il segno "inviata", che mancava alle sedi arrivate col
      primissimo avvio: cancellate dal sito, qui restavano. */
   const qSospesa = db.prepare("SELECT 1 FROM da_inviare WHERE tab = 'sedi' AND chiave = ? AND op = 'up'");
-  const sparite = [...tab("sedi").values()].filter(x => !idsCloud.has(String(x.id)) &&
+  const sparite = soloNome !== undefined ? [] : [...tab("sedi").values()].filter(x => !idsCloud.has(String(x.id)) &&
     (inviato("sedi", x.id) || !qSospesa.get(String(x.id))));
   if (sparite.length && (sedi.length === 0 || sparite.length > Math.max(2, tab("sedi").size / 2))) {
     console.log(`  ⚠ il cloud non elenca ${sparite.length} sedi: per prudenza non cancello niente`);
@@ -875,6 +911,7 @@ async function scaricaDalCloud(silenzioso) {
     for (let i = 0; i < daCopiare.length; i += 6) await Promise.all(daCopiare.slice(i, i + 6).map(uno));
   }
   if (!silenzioso) console.log(`  ✓ sedi dal cloud: ${sedi.length}` + (nuove ? ` (${nuove} nuove)` : "") + (unite ? ` · ${unite} unite a quelle del cloud` : "") + (tolte ? ` · ${tolte} tolte` : "") + ` · ${file} file di impostazioni`);
+  return { trovata: true, nome: sedi[0] ? sedi[0].nome : null, unite, file };
 }
 
 /* ---------------- dal PC centrale al cloud: lo SPECCHIO ----------------
@@ -1001,7 +1038,7 @@ async function svuotaCloud(bucket, prefisso) {
 
 let specchioInCorso = false;
 async function specchio() {
-  if (specchioInCorso) return;
+  if (specchioInCorso || !cloudAuto()) return;     // spento: la coda resta qui e sale quando lo si riaccende
   specchioInCorso = true;
   try {
     const ping = await cloudJson("GET", "/rest/v1/sedi?select=id&limit=1").catch(() => ({ ok: false }));
@@ -1141,6 +1178,26 @@ async function specchio() {
     specchioInCorso = false;
   }
 }
+/* Accendere / spegnere il cloud automatico (solo da questo PC, Altro > Cloud automatico). */
+function impostaCloudAuto(acceso) {
+  db.prepare("INSERT OR REPLACE INTO stato (k, v) VALUES ('cloud_auto', ?)").run(acceso ? "1" : "0");
+  let giornate = 0;
+  if (acceso) {
+    /* Le giornate di oggi e di ieri nate "solo numeri" (cloud spento) diventano complete:
+       anteprime e originali salgono, così i tablet le vedono. Le più vecchie restano
+       "solo numeri" (si mandano a mano dalla pagina Cloud). */
+    const ieri = new Date(Date.now() - 864e5);
+    const da = `${ieri.getFullYear()}-${String(ieri.getMonth() + 1).padStart(2, "0")}-${String(ieri.getDate()).padStart(2, "0")}`;
+    for (const g of [...tab("servizi").values()])
+      if (g.solo_locale !== false && String(g.data_servizio) >= da && !qOrigineCloud.get("servizi", String(g.id))) {
+        try { mandaFotoGiornata(g.id); giornate++; } catch (_) {}
+      }
+    statoCloud.ultimeSedi = 0;                       // al primo giro si riallineano subito le sedi
+    console.log(`  ☁ Cloud automatico ACCESO` + (giornate ? ` · ${giornate} giornate recenti salgono complete (anteprime e originali)` : ""));
+    setTimeout(specchio, 500);
+  } else console.log("  ☁ Cloud automatico SPENTO: da ora niente invii né sedi dal cloud. Quello che cambia resta in coda.");
+  return { acceso, giornate };
+}
 function prepariSpecchio() {
   // la prima volta con questa versione: tutto quello che c'è già va mandato
   if (!db.prepare("SELECT v FROM stato WHERE k = 'specchio_avviato'").get()) {
@@ -1204,6 +1261,10 @@ function mandaFotoGiornata(id) {
 const scarico = { attivo: false, id: null, fase: "", fatte: 0, totale: 0, errori: [], finito: null };
 const qOrigineCloud = db.prepare("SELECT 1 FROM origine_cloud WHERE tab = ? AND chiave = ?");
 const qSegnaOrigine = db.prepare("INSERT OR IGNORE INTO origine_cloud (tab, chiave) VALUES (?, ?)");
+/* Le sedi che hanno almeno una giornata creata qui (non scaricata dal cloud) sono di questo
+   PC. Vale anche per i database di prima di questa versione. */
+for (const g of tab("servizi").values()) if (!qOrigineCloud.get("servizi", String(g.id))) segnaSedeQui(g.sede_id);
+for (const r of db.prepare("SELECT chiave FROM da_inviare WHERE tab = 'sedi' AND op = 'up'").all()) segnaSedeQui(r.chiave);
 const aLocale = u => typeof u === "string" ? u.replace(/^https?:\/\/[^/]+(?=\/storage\/v1\/)/, "") : u;
 async function jsonCloud(percorso) {
   const r = await chiediCloud(percorso);
@@ -1271,10 +1332,11 @@ async function scaricaGiornata(id, conOriginali) {
   };
   for (let i = 0; i < mancanti.length; i += 6) await Promise.all(mancanti.slice(i, i + 6).map(uno));
 }
-function avviaScarico(id, conOriginali) {
+function avviaScarico(id, conOriginali, aMano) {
   if (scarico.attivo) throw errore(409, "occupato", "c'è già uno scarico in corso");
   Object.assign(scarico, { attivo: true, id: String(id), fase: "avvio", fatte: 0, totale: 0, errori: [], finito: null });
   scaricaGiornata(id, conOriginali)
+    .then(() => { if (aMano) { const g = tab("servizi").get(String(id)) || tab("servizi").get(String((db.prepare("SELECT locale FROM mappa WHERE tab = 'servizi' AND cloud = ?").get(String(id)) || {}).locale)); if (g) segnaSedeQui(g.sede_id); } })
     .catch(e => scarico.errori.push(e.message))
     .finally(() => { scarico.attivo = false; scarico.fase = "finito"; scarico.finito = ora(); });
 }
@@ -1321,9 +1383,20 @@ async function comandiCentrale(req, res, url) {
     catch (e) { return json(res, 200, { cloud: false, giornate: [], motivo: e.message }); }
   }
   if (url.pathname === "/centrale/scarico" && req.method === "GET") return json(res, 200, scarico);
+  if (url.pathname === "/centrale/cloud-auto" && req.method === "POST") {
+    const corpo = JSON.parse((await leggiCorpo(req)).toString("utf8") || "{}");
+    return json(res, 200, impostaCloudAuto(!!corpo.acceso));
+  }
+  if (url.pathname === "/centrale/porta-sede" && req.method === "POST") {
+    const corpo = JSON.parse((await leggiCorpo(req)).toString("utf8") || "{}");
+    if (!String(corpo.nome || "").trim()) throw errore(400, "nome_mancante", "scrivi il nome della sede");
+    const r = await scaricaDalCloud(false, String(corpo.nome));
+    if (!r) return json(res, 200, { trovata: false, motivo: "cloud non raggiungibile" });
+    return json(res, 200, r);
+  }
   if (url.pathname === "/centrale/scarica" && req.method === "POST") {
     const corpo = JSON.parse((await leggiCorpo(req)).toString("utf8") || "{}");
-    avviaScarico(corpo.id, !!corpo.originali);
+    avviaScarico(corpo.id, !!corpo.originali, true);
     return json(res, 200, { avviato: true });
   }
   if (url.pathname === "/centrale/giornate" && req.method === "GET") return json(res, 200, { cloud: statoCloud.online, giornate: giornateSoloNumeri() });
@@ -1477,7 +1550,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/centrale/")) return await comandiCentrale(req, res, url);
     if (/^\/api\/invia(-apri|-pezzo|-chiudi)?$/.test(url.pathname) && req.method === "POST") return await apiDalCentrale(req, res, url);
     if (url.pathname === "/stato") return json(res, 200, { centrale: true, ora: ora(), foto: tab("foto").size,
-      cloud: statoCloud.online, ultimoContatto: statoCloud.ultimoContatto, postazioni: postazioniVive(),
+      cloud: statoCloud.online, cloudAuto: cloudAuto(), ultimoContatto: statoCloud.ultimoContatto, postazioni: postazioniVive(),
       discoLiberoGB: discoLiberoGB(),
       daInviare: db.prepare("SELECT COUNT(*) AS n FROM da_inviare").get().n,
       fileDaInviare: db.prepare("SELECT COUNT(*) AS n FROM file_da_inviare").get().n, avvisi: statoCloud.avvisi,
@@ -1515,6 +1588,10 @@ function indirizzi() {
 if (process.env.FAY_TEST !== "1") await aggiornaPagine();
 function cloudInSottofondo() {
   if (process.env.FAY_TEST === "1" && !process.env.FAY_CLOUD_URL) return;
+  if (!cloudAuto()) {
+    console.log("  · Cloud automatico SPENTO: niente sedi e giornate dal cloud, niente invii (si accende da Fay Live: Altro)");
+    return prepariSpecchio();
+  }
   scaricaDalCloud()
     .catch(e => console.log("  · cloud: sedi non aggiornate (" + (e && e.message || e) + ")"))
     .then(prepariSpecchio);

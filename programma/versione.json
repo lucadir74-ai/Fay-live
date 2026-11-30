@@ -1,21 +1,21 @@
 {
-    "versione":  2026112905,
-    "data":  "29 nov 2026 n.5",
-    "note":  "Fay Live si apre come app di Chrome: icona sua nella barra di Windows, senza schede e barra degli indirizzi",
-    "file":  {
-                 "server.mjs":  "647544dbd2cc26f9f5659d1e5ce2ff5d018d65fea41f1a9fc4a5953e8b10c1ae",
-                 "rete.ps1":  "4574b5bc15075f22b5ea8e38190c8fc1a9c3096876032ab41ceaaabd9be7064b",
-                 "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
-                 "aggiorna.ps1":  "9ff09707be1735177b307801ee6e0b27392bc5ceb6e7604a462e521b66e11f31",
-                 "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
-                 "_motore.bat":  "997e116e62410ef350e8f1f72aba810cce6f5800c5bdc323d47b7d542f0cda10",
-                 "Cloud.bat":  "1c5cef6b6009c2c290390ccc4277107d979f38c0f0d63744572902970de3cca0",
-                 "Diagnosi cavo.bat":  "5e89180df0c0ed725945b7c57b5c2f13f940eb897e2ed374eb1d80ee2b6f2518",
-                 "Prepara questo PC.bat":  "8e711edf9c8e929a64bf3fa3b996bd8ffc841cf6f19f597dbf12db7a97c6fb63",
-                 "LEGGIMI.txt":  "3c058c40a74fea4093344be6f7f237fa2e9a28ddcf706a7890edc63d7c389c9a",
-                 "faylive.ico":  "168c56ce9c79ab31fe7d5f2713de1c1066982d76818730581418f89a079cbfd0",
-                 "pagine/foto-cloud.html":  "446fcabaf343701cea3f89aa02ca43d660276b1e2d2cca19b19e76011f02d86b",
-                 "lib/qrcode.js":  "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780",
-                 "lib/supabase.js":  "59d39487c3589843b410322d8a3d562ce022aba1e5ccb16898ef3fb2a0da2ecd"
-             }
+    "versione": 2026113001,
+    "data": "30 nov 2026 n.1",
+    "note": "Cloud automatico spento di serie: il centrale vede solo le sue sedi e non manda niente al cloud finche' non lo si accende",
+    "file": {
+        "server.mjs": "2df45dba4256020906232dec570aad3dda439a2229f7f325154c287e1c526ba3",
+        "rete.ps1": "4574b5bc15075f22b5ea8e38190c8fc1a9c3096876032ab41ceaaabd9be7064b",
+        "rete-admin.ps1": "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
+        "aggiorna.ps1": "9ff09707be1735177b307801ee6e0b27392bc5ceb6e7604a462e521b66e11f31",
+        "_avvio.bat": "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
+        "_motore.bat": "997e116e62410ef350e8f1f72aba810cce6f5800c5bdc323d47b7d542f0cda10",
+        "Cloud.bat": "1c5cef6b6009c2c290390ccc4277107d979f38c0f0d63744572902970de3cca0",
+        "Diagnosi cavo.bat": "5e89180df0c0ed725945b7c57b5c2f13f940eb897e2ed374eb1d80ee2b6f2518",
+        "Prepara questo PC.bat": "8e711edf9c8e929a64bf3fa3b996bd8ffc841cf6f19f597dbf12db7a97c6fb63",
+        "LEGGIMI.txt": "b6705160c5381059136ce9135b92d5ac8bba2ba82c55a78990418fab3fb2f9ff",
+        "faylive.ico": "168c56ce9c79ab31fe7d5f2713de1c1066982d76818730581418f89a079cbfd0",
+        "pagine/foto-cloud.html": "ca43baf8a3ef10e9edd0c3d26d392c3d82502f76965a48d28a7ea7263b7210ce",
+        "lib/qrcode.js": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780",
+        "lib/supabase.js": "59d39487c3589843b410322d8a3d562ce022aba1e5ccb16898ef3fb2a0da2ecd"
+    }
 }

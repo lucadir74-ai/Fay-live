@@ -55,7 +55,12 @@ al primo avvio come centrale:
 Una postazione non salva foto. Quando un portatile smette di fare il centrale,
 le sue cartelle dati e Archivio restano li': NON cancellarle.
 Per portare un evento su un altro portatile copia dati\ e Archivio\.
-Con internet, il centrale manda da solo i dati al cloud ogni 20 secondi.
+IL CLOUD E' SPENTO DI SERIE ("Cloud automatico" in Altro, solo sul centrale).
+Spento: il centrale non scarica le altre sedi e non manda niente sul cloud (resta in coda);
+nella tendina ci sono solo le sedi di questo PC. Per avere una sede del cloud con le sue
+mascherine: Cloud.bat > "Porta qui una sede" (oppure scrivi lo stesso nome all'import).
+Acceso (serve per i tablet e il report): il centrale manda i dati al cloud ogni 20 secondi
+e le giornate di oggi e ieri salgono complete.
 
 AGGIORNAMENTI (da soli, niente piu' zip)
 - A ogni avvio "Fay Live.bat" controlla se c'e' una versione nuova del programma:
