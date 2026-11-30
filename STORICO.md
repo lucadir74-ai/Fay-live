@@ -34,6 +34,16 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 30 nov 2026 (1) – da provare
+- **Cloud automatico SPENTO di serie sul PC centrale** (Altro > "Cloud automatico", si cambia solo dal centrale; le postazioni vedono lo stato).
+  Spento: niente sedi né giornate scaricate dal cloud, niente invii (resta tutto in coda, non si perde), le giornate nuove nascono "solo numeri",
+  nella tendina ci sono solo le sedi di questo PC (create qui o con giornate fatte qui).
+  Acceso: tutto come prima; le giornate di oggi e di ieri salgono complete, così i tablet le vedono.
+- Pagina Cloud (Cloud.bat): nuovo riquadro **"Porta qui una sede"**: scrivi il nome, arriva solo quella con mascherine, logo e impostazioni.
+- Scrivendo all'import il nome di una sede che c'è già (anche nascosta) si riprende quella: mai sedi doppie.
+- **Programma del centrale aggiornato** (server.mjs, foto-cloud.html, LEGGIMI): copiare gli stessi file anche in FayLive-Unico,
+  altrimenti il prossimo `prepara-aggiornamento.ps1` li riporta alla versione di prima.
+
 ### 29 nov 2026 (17)-(18) – da provare
 - (17) Impostazioni: le quattro caselle di turno e incasso due per riga, il pannello non scorre più di lato.
 - (18) **Finestra "Quante copie?"**: in cima le foto che stai stampando, in piccolo con il codice sotto (le miniature della griglia). Oltre 10 foto l'ultimo riquadro dice "+N". Invio ed Esc funzionano come prima.

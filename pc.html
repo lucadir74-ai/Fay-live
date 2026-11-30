@@ -1719,7 +1719,7 @@ async function caricaImpostazioni(sid){
      Prima stava solo nel localStorage del browser: bastava che qualcuno lo accendesse
      su un PC perché quella postazione caricasse sul cloud gli originali di tutti i rulli
      senza che nessuno se ne accorgesse. Ora vince sempre il valore della sede. */
-  if(dati.autoOrig !== undefined){
+  if(dati.autoOrig !== undefined && !suCentrale()){   // sul PC centrale decide il tasto "Cloud automatico"
     const cambia = autoOrigOn() !== !!dati.autoOrig;
     setAutoOrig(!!dati.autoOrig, true);
     if(cambia) toast("Caricamento automatico " + (dati.autoOrig ? "acceso" : "spento") +
@@ -3943,8 +3943,55 @@ function setAutoOrig(on, daSede){
     toast(`${fermate} originali tolti dalla coda di sottofondo`);
   }
   const b = $("btnAutoOrig");
-  if(b) b.textContent = "Caricamento automatico: " + (on ? "acceso" : "spento");
+  if(b && !suCentrale()) b.textContent = "Caricamento automatico: " + (on ? "acceso" : "spento");
   if(on) pumpOrigQueue();
+}
+
+/* CLOUD AUTOMATICO DEL PC CENTRALE (30 nov) — spento di serie.
+   Agli eventi si lavora offline: con il tasto spento il PC centrale non scarica le altre sedi
+   e le loro giornate e non manda niente sul cloud (resta in coda, non si perde). La tendina
+   mostra solo le sedi di questo PC. Acceso: tutto come prima, tablet e report compresi.
+   Lo decide il programma del PC centrale; qui il tasto lo mostra e lo cambia. */
+let cloudAutoCentrale = null;
+function dipingiCloudAuto(){
+  const b = $("btnAutoOrig");
+  if(!b || !suCentrale()) return;
+  b.textContent = "Cloud automatico: " + (cloudAutoCentrale === null ? "—" : cloudAutoCentrale ? "acceso" : "spento");
+  b.title = "Se acceso, il PC centrale scarica dal cloud tutte le sedi e manda su giornate, anteprime e originali " +
+            "(serve per i tablet e per il report). Spento: si lavora solo qui, con le sedi di questo PC. " +
+            "Si cambia solo dal PC centrale.";
+}
+async function leggiCloudAuto(){
+  if(!suCentrale()) return;
+  try{
+    const r = await fetch("/stato?nc=" + Date.now(), {cache:"no-store"});
+    if(r.ok){ const st = await r.json(); if("cloudAuto" in st){ cloudAutoCentrale = !!st.cloudAuto; dipingiCloudAuto(); } }
+  }catch(_){}
+}
+async function cambiaCloudAuto(){
+  if(!["localhost","127.0.0.1","[::1]"].includes(location.hostname)){
+    alert("Il cloud automatico si accende e si spegne solo dal PC centrale.\n\nQuesta è una postazione: chiedi a chi è al PC centrale (Altro > Cloud automatico).");
+    return;
+  }
+  const on = !cloudAutoCentrale;
+  if(on && !confirm("ACCENDERE il cloud automatico?\n\n" +
+       "· questo PC scarica dal cloud TUTTE le sedi (compariranno nella tendina) e le giornate recenti;\n" +
+       "· manda sul cloud tutto quello che è rimasto in coda;\n" +
+       "· le giornate di oggi e di ieri salgono complete (anteprime e originali), così i tablet le vedono.\n\n" +
+       "Con la connessione del telefono è tanto traffico.\n\nProcedo?")) return;
+  try{
+    const r = await fetch("/centrale/cloud-auto", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({acceso:on})});
+    if(!r.ok) throw new Error("risposta " + r.status);
+    const esito = await r.json();
+    cloudAutoCentrale = !!esito.acceso; dipingiCloudAuto();
+    toast(on ? "Cloud automatico ACCESO: sedi e giornate dal cloud, invii ripartiti" +
+               (esito.giornate ? ` · ${esito.giornate} giornate recenti salgono complete` : "")
+             : "Cloud automatico SPENTO: si lavora solo su questo PC, niente sale sul cloud", 6000);
+    // la tendina si riallinea: da spento restano solo le sedi di questo PC
+    setTimeout(()=>{ try{ aggiornaSediDaSole(); }catch(_){} }, on ? 4000 : 300);
+  }catch(err){
+    alert("Non sono riuscito a cambiare il cloud automatico: " + (err.message || err));
+  }
 }
 
 // Questa postazione non ha il file: chiede al PC che l'ha importato di caricarlo sul cloud.
@@ -9474,7 +9521,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "29 nov 2026 (18)";
+const VERSIONE = "30 nov 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
@@ -9535,6 +9582,7 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
     }
     if(st){
       mancate = 0;
+      if("cloudAuto" in st && !!st.cloudAuto !== cloudAutoCentrale){ cloudAutoCentrale = !!st.cloudAuto; dipingiCloudAuto(); }
       if(giu || inCoda){
         ban.hidden = true; ban.style.background = ROSSO; quantePrima = null;   // dopo un riavvio il conto riparte, senza falsi allarmi
         toast(inCoda && !giu ? "Pagina di nuovo in contatto col PC centrale"
@@ -10898,6 +10946,7 @@ $("btnPushAll").onclick = ()=>{
   toast(`Carico ${mie.length} originali sul cloud — puoi continuare a lavorare`);
 };
 $("btnAutoOrig").onclick = ()=>{
+  if(suCentrale()) return cambiaCloudAuto();
   const on = !autoOrigOn();
   /* Conferma solo in accensione: è l'operazione che costa banda. Lo spegnimento
      è sempre sicuro e deve restare immediato. */
@@ -10923,6 +10972,7 @@ $("btnAutoOrig").onclick = ()=>{
   if(!cloud.sede) toast("Nessuna sede selezionata: per ora vale solo su questo PC", 5000);
 };
 setAutoOrig(autoOrigOn());
+leggiCloudAuto();
 /* Finché non è chiaro cosa si rompe, gli errori non devono più sparire nella console:
    qui vengono mostrati in chiaro, con la riga di codice. */
 addEventListener("error", e=>{
