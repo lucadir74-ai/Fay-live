@@ -48,8 +48,9 @@ tasto destro sull'icona > (Mostra altre opzioni >) "Aggiungi alla barra delle ap
 OGNI EVENTO
 - Centrale: collega il cavo verso le postazioni, apri "Fay Live", premi 1.
   Si apre una finestra nera: NON chiuderla finche' si lavora.
-- Postazione: collega il cavo, apri "Fay Live", premi 2.
-  Aspetta il centrale (deve essere gia' acceso) e si apre da sola.
+- Postazione: collega il cavo e apri "Fay Live". Se il centrale e' gia' acceso parte da sola
+  come postazione, senza premere niente; altrimenti premi 2 (oppure aspetta: appena il centrale
+  si accende, parte da sola).
 Quando cambi ruolo la rete si sistema da sola (su un PC non preparato Windows chiede il permesso: Si').
 Ci puo' essere un solo centrale per cavo.
 - La prima cosa da fare e' "Importa cartella": nella finestra si sceglie (o si scrive) la sede,

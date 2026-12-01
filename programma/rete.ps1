@@ -571,6 +571,23 @@ function Icona-Unica {
   }
 }
 
+# C'e' gia' un ALTRO PC centrale acceso sul cavo? (serve per partire da soli come postazione)
+function Centrale-Altrove {
+  # questo stesso PC sta gia' facendo da centrale: non e' "un altro"
+  $c = New-Object System.Net.Sockets.TcpClient
+  try { $r = $c.BeginConnect('127.0.0.1', $PORTA, $null, $null); if ($r.AsyncWaitHandle.WaitOne(300) -and $c.Connected) { return $false } } catch { } finally { $c.Close() }
+  $attive = @(Schede-Cavo | Where-Object Status -eq 'Up')
+  if ($attive.Count -eq 0) { return $false }
+  # se questa presa ha ancora l'indirizzo da centrale, bussare a quell'indirizzo vorrebbe dire bussare
+  # a se' stessi: l'altro centrale si riconosce solo dall'indirizzo segnato come doppio da Windows
+  if (@($attive | Where-Object { Ha-IpCentrale $_ }).Count -gt 0) { return (Ip-Duplicato) }
+  $c = New-Object System.Net.Sockets.TcpClient
+  try {
+    $r = $c.BeginConnect($IP_CENTRALE, $PORTA, $null, $null)
+    return ($r.AsyncWaitHandle.WaitOne(800) -and $c.Connected)
+  } catch { return $false } finally { $c.Close() }
+}
+
 function Scelta-Ruolo {
   Icona-Unica
   Write-Host ""
@@ -580,13 +597,30 @@ function Scelta-Ruolo {
   Write-Host "  2 = POSTAZIONE    (si collega al PC centrale, vede e stampa)"
   Write-Host ""
   Write-Host "  Premi 1 oppure 2 (Esc per uscire)"
+  Write-Host "  Se sul cavo c'e' gia' un PC centrale acceso, questo portatile parte da solo come postazione." -ForegroundColor DarkGray
   $prep = Preparato
   if (-not $prep) {
     Write-Host ""
     Write-Host "  (Questo PC non e' ancora preparato: premi P per prepararlo una volta sola," -ForegroundColor DarkGray
     Write-Host "   cosi' Fay Live non chiedera' piu' permessi a Windows. Funziona anche senza.)" -ForegroundColor DarkGray
   }
+  $prossimoControllo = Get-Date
   while ($true) {
+    # mentre si aspetta il tasto, ogni 2 secondi si guarda se sul cavo e' comparso un PC centrale:
+    # se c'e', questo portatile puo' essere solo postazione e parte da solo (anche senza premere 2)
+    if (-not [Console]::KeyAvailable) {
+      if ((Get-Date) -ge $prossimoControllo) {
+        if (Centrale-Altrove) {
+          Write-Host ""
+          Ok "PC centrale trovato sul cavo: questo portatile parte come POSTAZIONE"
+          Start-Sleep -Seconds 1
+          exit 20
+        }
+        $prossimoControllo = (Get-Date).AddSeconds(2)
+      }
+      Start-Sleep -Milliseconds 150
+      continue
+    }
     $k = [Console]::ReadKey($true)
     if ($k.KeyChar -eq '1') { exit 10 }
     if ($k.KeyChar -eq '2') { exit 20 }
