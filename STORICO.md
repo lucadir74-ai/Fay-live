@@ -34,7 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
-### 1 dic 2026 – programma n.4 – da provare
+### 1 dic 2026 – programma n.5 – ritorno alla n.3
+
+- La n.4 non funzionava alla prova dell'utente: tolta. La n.5 ha gli stessi file della n.3 (cambia solo il numero, perché gli aggiornamenti vanno solo avanti). Si torna a premere 2 sulla postazione.
+
+### 1 dic 2026 – programma n.4 – ❌ non funzionava, tolta con la n.5
 
 - Postazione automatica: mentre la schermata 1/2 aspetta il tasto, ogni 2 s si guarda se sul cavo risponde un altro PC centrale (169.254.50.1); se sì, il portatile parte da solo come postazione. Il tasto 1/2 resta per la scelta a mano.
 - Un secondo centrale sullo stesso cavo viene bloccato anche se ha già l'indirizzo fisso da centrale.
