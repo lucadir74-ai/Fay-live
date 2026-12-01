@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 1 dic 2026 (3) + programma n.2 – da provare
+
+- Tasto «Avvia slideshow» giallo come «Importa cartella» (✅ provato dall'utente).
+- Programma n.2: chiudendo la finestra di Fay Live (Chrome, compreso il monitor cliente) il guardiano nascosto di rete.ps1 chiede al server di spegnersi (`/centrale-spegni`, solo da questo PC, uscita 77) e _motore.bat chiude la finestra nera senza «premi un tasto». Nel registro risulta chiusura regolare. Provato nella copia di prova: finestra nera chiusa in 5 s; chiudere la finestra nera chiude ancora Chrome.
+
 ### 1 dic 2026 (2) + programma n.1 – da provare
 - **Registro dei problemi del PC centrale**: Altro > "Registro problemi del PC centrale" (solo sul centrale e sulle postazioni via cavo).
   Il programma annota da solo accensioni, chiusure della finestra nera, spegnimenti di colpo (PC spento/riavviato o programma terminato),

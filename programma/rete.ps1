@@ -389,8 +389,35 @@ function Attendi-FineCentrale {
     if ($p.ProcessName -eq 'cmd') { $daAspettare = $p }      # la finestra nera
   } catch { }
   try { if (-not $daAspettare) { $daAspettare = Get-Process -Id $motore -ErrorAction Stop } } catch { return }
-  try { $daAspettare.WaitForExit() } catch { return }
+  # (1 dic) Anche il contrario: chiusa la finestra di Fay Live (tutte le finestre del suo Chrome,
+  # quindi anche il monitor cliente), si spegne il PC centrale e la finestra nera si chiude da sola.
+  # Si guarda ogni 3 secondi; Chrome deve risultare chiuso due volte di fila.
+  $profilo = $PROFILO_CHROME.TrimEnd('\')
+  $chromeAperto = {
+    @(Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" -ErrorAction SilentlyContinue |
+      Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($profilo, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
+  }
+  $visto = $false; $assente = 0
+  try {
+    while (-not $daAspettare.WaitForExit(3000)) {
+      if (& $chromeAperto) { $visto = $true; $assente = 0; continue }
+      if (-not $visto) { continue }
+      $assente++
+      if ($assente -lt 2) { continue }
+      Spegni-Centrale $daAspettare
+      return
+    }
+  } catch { return }
   Chiudi-ChromeFay
+}
+
+# Chiede al programma del PC centrale di chiudersi in ordine (cosi' il registro non segna
+# "interrotto di colpo"); la finestra nera si chiude con lui. Se dopo 20 secondi e' ancora
+# aperta (programma bloccato) la si chiude per forza.
+function Spegni-Centrale($finestra) {
+  try { Invoke-WebRequest -UseBasicParsing -Method Post "http://127.0.0.1:$PORTA/centrale-spegni" -TimeoutSec 10 | Out-Null } catch { }
+  try { if ($finestra.WaitForExit(20000)) { return } } catch { return }
+  try { & taskkill.exe /PID $finestra.Id /T /F 2>$null | Out-Null } catch { }
 }
 
 function Apri-Centrale {

@@ -1791,6 +1791,17 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/realtime/v1/")) return json(res, 404, { message: "non disponibile sul PC centrale" });
     if (url.pathname.startsWith("/centrale/")) return await comandiCentrale(req, res, url);
     if (/^\/api\/invia(-apri|-pezzo|-chiudi)?$/.test(url.pathname) && req.method === "POST") return await apiDalCentrale(req, res, url);
+    /* (1 dic) Fay Live chiuso con la X: il guardiano nascosto di rete.ps1 se ne accorge e chiede
+       qui di spegnere il PC centrale. Solo da questo PC. Il codice 77 dice a _motore.bat di chiudere
+       anche la finestra nera, senza "premi un tasto". */
+    if (url.pathname === "/centrale-spegni" && req.method === "POST") {
+      if (!soloQui(req)) return json(res, 403, { errore: "solo dal PC centrale" });
+      json(res, 200, { ok: true });
+      console.log("  Fay Live e' stato chiuso: chiudo anche il PC centrale.");
+      chiusura("Fay Live chiuso dalla sua finestra: chiuso anche il PC centrale");
+      setTimeout(() => process.exit(77), 300);
+      return;
+    }
     if (url.pathname === "/stato") return json(res, 200, { centrale: true, ora: ora(), foto: tab("foto").size,
       cloud: statoCloud.online, cloudAuto: cloudAuto(), ultimoContatto: statoCloud.ultimoContatto, postazioni: postazioniVive(),
       discoLiberoGB: discoLiberoGB(),
