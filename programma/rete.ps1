@@ -1,6 +1,6 @@
 ﻿# Fay Live - configurazione rete via cavo (PC centrale e postazioni)
 param(
-  [Parameter(Mandatory=$true)][ValidateSet('centrale','postazione','avvio','apri','apricentrale','scelta','prepara','diagnosi')][string]$Azione,
+  [Parameter(Mandatory=$true)][ValidateSet('centrale','postazione','avvio','apri','apricentrale','scelta','prepara','diagnosi','finestra')][string]$Azione,
   [switch]$Silenzioso,
   [switch]$Nascosto,          # lanciato da un'attivita' pianificata: niente finestre, niente attese di tasti
   [string]$Cartella = ''      # cartella di Fay Live quando lo script gira dalla copia protetta
@@ -627,7 +627,30 @@ function Prepara-PC {
   Attendi-Tasto
 }
 
+# FINESTRA NERA SENZA "MODIFICA RAPIDA" (1 dic). Se si clicca dentro la finestra nera del PC
+# centrale, Windows seleziona il testo e mette in PAUSA il programma finche' non si preme Esc:
+# tutte le pagine vedono "PC centrale FERMO". Qui si spegne questa modalita' solo per questa
+# finestra (la lancia _motore.bat prima del programma). Non cambia altro nel PC.
+function Finestra-SenzaPausa {
+  try {
+    Add-Type -Namespace FayLive -Name Finestra -MemberDefinition @'
+[DllImport("kernel32.dll")] public static extern IntPtr GetStdHandle(int h);
+[DllImport("kernel32.dll")] public static extern bool GetConsoleMode(IntPtr h, out uint m);
+[DllImport("kernel32.dll")] public static extern bool SetConsoleMode(IntPtr h, uint m);
+'@
+    $h = [FayLive.Finestra]::GetStdHandle(-10)    # ingresso della finestra
+    $m = [uint32]0
+    if ([FayLive.Finestra]::GetConsoleMode($h, [ref]$m)) {
+      # 0x40 = modifica rapida (via), 0x80 = serve per renderlo effettivo
+      [void][FayLive.Finestra]::SetConsoleMode($h, [uint32](($m -bor 0x80) -band 0xFFFFFFBF))
+    }
+  } catch { }
+}
+
 switch ($Azione) {
+  # parte in parallelo al programma (start /b in _motore.bat): cmd rimette la finestra com'era
+  # ogni volta che un comando finisce, quindi la si cambia quando il programma e' gia' partito
+  'finestra'   { Start-Sleep -Seconds 4; Finestra-SenzaPausa; [Environment]::Exit(0) }
   'scelta'     { Scelta-Ruolo }
   'prepara'    { Prepara-PC }
   'diagnosi'   { Diagnosi-Cavo }

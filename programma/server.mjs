@@ -15,7 +15,8 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import { exec } from "node:child_process";
+import { exec, execFile } from "node:child_process";
+import util from "node:util";
 
 const PORTA = Number(process.env.FAY_PORTA || 8787);
 const BASE = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +31,109 @@ const statoCloud = { online: false, ultimoContatto: null, avvisi: [] };
 const CLOUD_KEY = process.env.FAY_CLOUD_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
 fs.mkdirSync(FILE, { recursive: true });
 fs.mkdirSync(PAGINE, { recursive: true });
+
+/* ---------------- REGISTRO DEI PROBLEMI (1 dic) ----------------
+   A volte compare "PC centrale FERMO" e non si sapeva perché: quello che passava nella
+   finestra nera si perdeva quando la si chiudeva. Ora:
+   · tutto quello che il programma scrive nella finestra nera va ANCHE in dati\registro\
+     (un file di testo per giorno, si tengono 60 giorni);
+   · i fatti importanti (avvio, chiusura, spegnimento di colpo, programma bloccato, pagine che
+     hanno visto "FERMO", errori) vanno anche in dati\registro\eventi.jsonl;
+   · la pagina http://localhost:8787/registro li mette in fila e per ognuno dice il motivo
+     più probabile e cosa fare (in Fay Live: Altro → "Registro problemi del PC centrale"). */
+const REGISTRO = path.join(DATI, "registro");
+fs.mkdirSync(REGISTRO, { recursive: true });
+const due = n => String(n).padStart(2, "0");
+const giornoDi = d => `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}`;
+const oraDi = d => `${due(d.getHours())}:${due(d.getMinutes())}:${due(d.getSeconds())}`;
+function scriviRegistro(testo) {
+  const d = new Date();
+  try { fs.appendFileSync(path.join(REGISTRO, giornoDi(d) + ".txt"), oraDi(d) + "  " + testo + "\r\n"); } catch (_) {}
+}
+/* un fatto importante: tipo = avvio | chiuso | spento | blocco | pagina | errore */
+function evento(tipo, testo, extra) {
+  const e = Object.assign({ t: Date.now(), tipo, testo }, extra || {});
+  try { fs.appendFileSync(path.join(REGISTRO, "eventi.jsonl"), JSON.stringify(e) + "\n"); } catch (_) {}
+  scriviRegistro(`[${tipo.toUpperCase()}] ${testo}`);
+}
+{ // la finestra nera si copia nel file: PRIMA nel file, poi a schermo (se lo schermo si ferma, il file c'è già)
+  const testoDi = a => a.map(x => typeof x === "string" ? x : (x && x.stack) || util.inspect(x, { depth: 3 })).join(" ");
+  for (const k of ["log", "error", "warn"]) {
+    const orig = console[k].bind(console);
+    console[k] = (...a) => { const t = testoDi(a).trim(); if (t) scriviRegistro(t); orig(...a); };
+  }
+  // pulizia: via i giorni più vecchi di 60, e eventi.jsonl non oltre ~2 MB
+  try {
+    const limite = giornoDi(new Date(Date.now() - 60 * 864e5));
+    for (const f of fs.readdirSync(REGISTRO)) if (/^\d{4}-\d\d-\d\d\.txt$/.test(f) && f.slice(0, 10) < limite) fs.unlinkSync(path.join(REGISTRO, f));
+    const ev = path.join(REGISTRO, "eventi.jsonl");
+    if (fs.existsSync(ev) && fs.statSync(ev).size > 2e6) {
+      const righe = fs.readFileSync(ev, "utf8").split("\n").filter(Boolean);
+      fs.writeFileSync(ev, righe.slice(-3000).join("\n") + "\n");
+    }
+  } catch (_) {}
+}
+/* BATTITO: ogni 10 secondi si scrive l'ora in battito.txt; alla chiusura regolare ci si scrive
+   "chiuso". Se all'avvio il battito NON dice "chiuso", la volta prima il programma è stato
+   interrotto di colpo: dall'ora di accensione di Windows si capisce se il PC è stato spento. */
+const BATTITO = path.join(REGISTRO, "battito.txt");
+let registroAttivo = false;
+/* parte solo quando il programma ha davvero preso la porta: una seconda finestra aperta per
+   sbaglio (porta già occupata) non deve toccare il battito di quella che lavora */
+function avviaRegistro() {
+  registroAttivo = true;
+  let prima = null;
+  try { prima = fs.readFileSync(BATTITO, "utf8").trim(); } catch (_) {}
+  const avvioPC = Date.now() - os.uptime() * 1000;
+  if (prima && !prima.startsWith("chiuso")) {
+    const ultimo = Number(prima.split(" ")[0]) || 0;
+    const quando = ultimo ? `${giornoDi(new Date(ultimo))} ${oraDi(new Date(ultimo))}` : "?";
+    const riavviato = ultimo && avvioPC > ultimo;
+    evento("spento", riavviato
+      ? `La volta prima il programma non è stato chiuso: il PC è stato spento o riavviato (ultimo segno di vita ${quando}, Windows riacceso alle ${oraDi(new Date(avvioPC))})`
+      : `La volta prima il programma si è interrotto di colpo senza chiudersi (ultimo segno di vita ${quando}), con il PC rimasto acceso`,
+      { ultimo, riavviato: !!riavviato });
+  }
+  battito();
+  setInterval(battito, 10000).unref();
+  evento("avvio", `Programma acceso (Windows acceso da ${Math.round(os.uptime() / 60)} minuti, node ${process.version})`);
+}
+const battito = () => { try { fs.writeFileSync(BATTITO, String(Date.now())); } catch (_) {} };
+let chiusuraDetta = false;
+function chiusura(motivo) {
+  if (chiusuraDetta || !registroAttivo) return; chiusuraDetta = true;
+  evento("chiuso", motivo);
+  try { fs.writeFileSync(BATTITO, "chiuso " + Date.now()); } catch (_) {}
+}
+process.on("exit", code => chiusura(`Programma terminato (codice ${code})`));
+// finestra nera chiusa con la X = SIGHUP; Ctrl+C = SIGINT; Ctrl+Interr = SIGBREAK
+for (const [sig, motivo] of [["SIGHUP", "Finestra nera CHIUSA (con la X o chiudendo la sessione di Windows)"],
+                             ["SIGINT", "Programma fermato con Ctrl+C nella finestra nera"],
+                             ["SIGBREAK", "Programma fermato con Ctrl+Interr nella finestra nera"]])
+  try { process.on(sig, () => { chiusura(motivo); process.exit(0); }); } catch (_) {}
+/* GUARDIANO DEI BLOCCHI: un orologio che dovrebbe battere ogni secondo. Se fra due battiti
+   passano più di 4 secondi, il programma è rimasto FERMO (nessuna pagina riceveva risposte):
+   lo si scrive con quanto è durato. Se è durato a lungo si chiede a Windows se nel frattempo
+   il PC era in sospensione. */
+{
+  let ultimo = Date.now();
+  setInterval(() => {
+    const ora = Date.now(), fermo = ora - ultimo - 1000;
+    ultimo = ora;
+    if (fermo < 4000 || !registroAttivo) return;
+    const da = new Date(ora - fermo), s = Math.round(fermo / 1000);
+    const base = { da: da.getTime(), a: ora, secondi: s, memoriaMB: Math.round(process.memoryUsage().rss / 1048576) };
+    if (process.platform !== "win32" || s < 20) {
+      return evento("blocco", `Programma BLOCCATO per ${s} s (dalle ${oraDi(da)} alle ${oraDi(new Date(ora))})`, base);
+    }
+    const ps = `$e = Get-WinEvent -FilterHashtable @{LogName='System'; ProviderName='Microsoft-Windows-Power-Troubleshooter'; Id=1; StartTime=(Get-Date).AddSeconds(-${s + 120})} -MaxEvents 1 -ErrorAction SilentlyContinue; if ($e) { 'SOSPENSIONE' }`;
+    execFile("powershell", ["-NoProfile", "-Command", ps], { timeout: 20000, windowsHide: true }, (_, out) => {
+      const sospeso = /SOSPENSIONE/.test(String(out || ""));
+      evento("blocco", `Programma FERMO per ${s} s (dalle ${oraDi(da)} alle ${oraDi(new Date(ora))})` +
+        (sospeso ? ": il PC era in SOSPENSIONE (coperchio chiuso o risparmio energia)" : ""), Object.assign(base, { sospeso }));
+    });
+  }, 1000).unref();
+}
 
 /* ---------------- database ----------------
    Una tabella sola: (tabella, chiave, riga in JSON). Tutto viene anche tenuto in
@@ -1409,8 +1513,13 @@ async function comandiCentrale(req, res, url) {
 
 /* Rete di sicurezza: un errore imprevisto in un punto qualunque si scrive nella finestra nera
    ma NON spegne il PC centrale a metà servizio. */
-process.on("uncaughtException", e => console.log("  ⚠ errore imprevisto (il PC centrale continua):", e && e.stack || e));
-process.on("unhandledRejection", e => console.log("  ⚠ errore imprevisto (il PC centrale continua):", e && e.stack || e));
+function erroreImprevisto(e) {
+  console.log("  ⚠ errore imprevisto (il PC centrale continua):", e && e.stack || e);
+  try { fs.appendFileSync(path.join(REGISTRO, "eventi.jsonl"), JSON.stringify({ t: Date.now(), tipo: "errore",
+    testo: "Errore imprevisto nel programma: " + String(e && e.message || e).slice(0, 300), dettaglio: String(e && e.stack || "").slice(0, 1500) }) + "\n"); } catch (_) {}
+}
+process.on("uncaughtException", erroreImprevisto);
+process.on("unhandledRejection", erroreImprevisto);
 
 /* ---------------- POSTAZIONI COLLEGATE (spia del cavo) ----------------
    Ogni pagina aperta su una postazione chiede "/stato" ogni 3 secondi. Qui si tiene conto di
@@ -1519,6 +1628,139 @@ async function apiDalCentrale(req, res, url) {
   }
 }
 
+/* ---------------- PAGINA DEL REGISTRO (1 dic) ----------------
+   GET  /registro              → pagina con i problemi degli ultimi 14 giorni, il motivo e cosa fare
+   GET  /registro?giorno=AAAA-MM-GG&testo=1 → il registro completo di quel giorno, in testo
+   POST /registro              → una pagina (PC centrale o postazione) racconta cosa ha visto:
+                                 { cosa: "fermo"|"coda"|"cavo"|"errore", da, a, postazione, versione, testo } */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function leggiEventi(giorni) {
+  const dal = Date.now() - giorni * 864e5, out = [];
+  try {
+    for (const r of fs.readFileSync(path.join(REGISTRO, "eventi.jsonl"), "utf8").split("\n")) {
+      if (!r) continue;
+      try { const e = JSON.parse(r); if (e.t >= dal) out.push(e); } catch (_) {}
+    }
+  } catch (_) {}
+  return out;
+}
+/* per ogni fatto: titolo, perché e cosa fare. Per quello che hanno visto le pagine si guarda
+   cosa faceva il programma in quel momento: è questo che dice dove sta il problema. */
+function spiega(e, tutti) {
+  const ora = oraDi(new Date(e.t));
+  if (e.tipo === "avvio") return null;
+  if (e.tipo === "chiuso") {
+    const x = /CHIUSA/.test(e.testo);
+    return { grave: x, titolo: e.testo,
+      perche: x ? "Qualcuno ha chiuso la finestra nera: con lei si spegne il programma del PC centrale e tutte le pagine restano senza risposte."
+                : "Il programma è stato fermato a mano.",
+      fare: x ? "Non chiudere mai la finestra nera durante l'evento (si può ridurre a icona con il trattino _). Per riaprire: icona «Fay Live» e tasto 1." : "" };
+  }
+  if (e.tipo === "spento") return { grave: true, titolo: e.testo,
+    perche: e.riavviato ? "Il PC centrale si è spento o riavviato: batteria scarica, tasto di accensione, oppure un aggiornamento automatico di Windows."
+                        : "Il programma è stato terminato da fuori senza chiudere la finestra: Gestione attività, antivirus, oppure Windows senza memoria.",
+    fare: e.riavviato ? "Tenere il PC centrale sempre attaccato all'alimentatore e rimandare gli aggiornamenti di Windows nei giorni di evento (Impostazioni → Windows Update → Sospendi aggiornamenti)."
+                      : "Se ricapita, mandare questa pagina all'assistenza (tasto in alto)." };
+  if (e.tipo === "blocco") {
+    if (e.sospeso) return { grave: true, titolo: e.testo,
+      perche: "Il PC centrale è andato in sospensione: si chiude il coperchio o scatta il risparmio energia. In quel tempo il programma non può rispondere a nessuno.",
+      fare: "Sul PC centrale: Impostazioni → Sistema → Alimentazione → con alimentatore «Sospensione: Mai»; e in «Chiusura del coperchio» scegliere «Non fare nulla»." };
+    if (e.secondi < 20) return { grave: false, titolo: e.testo,
+      perche: "Il programma è stato occupato per qualche secondo da un lavoro pesante (import di molte foto, disco lento). Di solito si riprende da solo.",
+      fare: e.secondi >= 8 ? "Se capita spesso: controllare che il disco non sia quasi pieno e che l'antivirus non stia controllando la cartella dati." : "" };
+    return { grave: true, titolo: e.testo,
+      perche: "Il programma è rimasto fermo a lungo con il PC acceso. Il motivo più comune: qualcuno ha CLICCATO DENTRO la finestra nera (Windows mette in pausa il programma finché non si preme Esc). Altrimenti il PC era sovraccarico.",
+      fare: "Non cliccare dentro la finestra nera; se è evidenziato del testo, premere Esc. Dalla versione del 1 dic il clic non dovrebbe più bloccarla." };
+  }
+  if (e.tipo === "errore") return { grave: true, titolo: e.testo, perche: "Errore nel programma del PC centrale (il programma è andato avanti).",
+    fare: "Mandare questa pagina all'assistenza (tasto in alto).", dettaglio: e.dettaglio };
+  if (e.tipo === "pagina") {
+    const chi = e.postazione ? `«${e.postazione}»` : "una pagina";
+    if (e.cosa === "errore") return { grave: false, titolo: `Errore nella pagina${e.postazione ? " di " + chi : ""}: ${e.testo || ""}`,
+      perche: "Un errore dentro Fay Live su quel PC (versione " + (e.versione || "?") + ").", fare: "Se si ripete, mandare questa pagina all'assistenza.", dettaglio: e.dettaglio };
+    const da = e.da || e.t, a = e.a || e.t, s = Math.round((a - da) / 1000);
+    // cosa faceva il programma in quel momento (con 15 s di margine per i ritardi della spia)
+    const bloccato = tutti.find(x => x.tipo === "blocco" && x.da <= a + 15000 && x.a >= da - 15000);
+    const riaperto = tutti.find(x => x.tipo === "avvio" && x.t >= da - 3000 && x.t <= a + 15000);
+    const chiuso = tutti.find(x => (x.tipo === "chiuso" && x.t >= da - 15000 && x.t <= a) ||
+                                   (x.tipo === "spento" && x.ultimo && x.ultimo <= a && x.t >= da));
+    const titolo = (e.cosa === "cavo" ? `${chi} ha perso il collegamento col PC centrale` :
+                    e.cosa === "coda" ? `${chi}: "PC centrale acceso — pagina in attesa"` :
+                    `${chi} ha visto "PC centrale FERMO"`) + ` per ${s} s (dalle ${oraDi(new Date(da))})`;
+    if (bloccato) return { grave: true, titolo, perche: "In quel momento il programma del PC centrale era bloccato: " + bloccato.testo.toLowerCase() + ".",
+      fare: "Vedi la riga «Programma bloccato» con lo stesso orario: lì c'è cosa fare." };
+    if (riaperto || chiuso) return { grave: true, titolo,
+      perche: "In quel momento il programma del PC centrale era spento: " + (chiuso ? chiuso.testo.toLowerCase() : "è stato riacceso alle " + oraDi(new Date(riaperto.t))) + ".",
+      fare: "Vedi la riga del programma spento con lo stesso orario: lì c'è cosa fare." };
+    if (e.cosa === "cavo") return { grave: true, titolo,
+      perche: "Il programma del PC centrale era acceso e libero: il problema era nel collegamento di quella postazione (cavo, switch, scheda di rete, PC in sospensione).",
+      fare: "Controllare il cavo di quella postazione e dello switch; sulla postazione togliere la sospensione automatica." };
+    return { grave: true, titolo,
+      perche: "Il programma del PC centrale era acceso e libero: le risposte si sono fermate DENTRO Chrome (richieste rimaste in fila, oppure Chrome rallentato con la finestra ridotta a icona o il PC sotto sforzo).",
+      fare: "Ricaricare la pagina (F5). Se capita spesso, mandare questa pagina all'assistenza: le righe ⏳ del registro completo dicono quale richiesta si era fermata." };
+  }
+  return { grave: false, titolo: e.testo || e.tipo, perche: "", fare: "" };
+}
+function paginaRegistro(res) {
+  const tutti = leggiEventi(14);
+  // in ordine di QUANDO è cominciato il problema (una pagina lo racconta solo quando è finito)
+  const righe = tutti.map(e => ({ e, s: spiega(e, tutti), q: e.da || e.t })).filter(x => x.s).map(x => (x.e.tipo === "spento" && x.e.ultimo ? Object.assign(x, { q: x.e.ultimo }) : x)).sort((x, y) => y.q - x.q);
+  const accensioni = tutti.filter(e => e.tipo === "avvio").length;
+  let giorni = [];
+  try { giorni = fs.readdirSync(REGISTRO).filter(f => /^\d{4}-\d\d-\d\d\.txt$/.test(f)).map(f => f.slice(0, 10)).sort().reverse(); } catch (_) {}
+  let html = `<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Registro problemi</title><style>
+body{font:15px/1.45 system-ui,sans-serif;margin:0;background:#f4f4f2;color:#222}main{max-width:900px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:4px 0}h2{font-size:17px;margin:22px 0 8px}.nota{color:#666;font-size:13px}
+.c{background:#fff;border-radius:10px;padding:10px 14px;margin:8px 0;border-left:5px solid #bbb}.c.g{border-left-color:#c62828}
+.t{font-weight:600}.o{color:#666;font-weight:400;margin-right:8px}.p{margin:4px 0 0}.f{margin:4px 0 0;color:#1b5e20}
+pre{white-space:pre-wrap;background:#fff;padding:10px;border-radius:8px;font-size:12px;max-height:60vh;overflow:auto}
+button,a.b{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid #999;background:#fff;cursor:pointer;color:#222;text-decoration:none;display:inline-block;margin:2px}
+details summary{cursor:pointer;color:#555;font-size:13px}</style></head><body><main>
+<h1>Registro problemi del PC centrale</h1>
+<p class="nota">Ultimi 14 giorni · ${accensioni} accensioni del programma · i più recenti in alto. Ogni riga dice cosa è successo, il motivo più probabile e cosa fare.</p>
+<p><button id="copia">Copia per l'assistenza</button> <a class="b" href="/registro">Aggiorna</a></p>`;
+  if (!righe.length) html += `<div class="c"><span class="t">Nessun problema registrato.</span></div>`;
+  let giornoPrima = "";
+  for (const { s, q } of righe) {
+    const g = giornoDi(new Date(q));
+    if (g !== giornoPrima) { html += `<h2>${esc(new Date(q).toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}</h2>`; giornoPrima = g; }
+    html += `<div class="c${s.grave ? " g" : ""}"><div class="t"><span class="o">${oraDi(new Date(q))}</span>${esc(s.titolo)}</div>` +
+      (s.perche ? `<p class="p"><b>Perché:</b> ${esc(s.perche)}</p>` : "") + (s.fare ? `<p class="f"><b>Cosa fare:</b> ${esc(s.fare)}</p>` : "") +
+      (s.dettaglio ? `<details><summary>dettagli tecnici</summary><pre>${esc(s.dettaglio)}</pre></details>` : "") + `</div>`;
+  }
+  html += `<h2>Registro completo (tutto quello che passa nella finestra nera)</h2><p>` +
+    giorni.slice(0, 14).map(g => `<a class="b" href="/registro?giorno=${g}&testo=1" target="_blank">${g}</a>`).join(" ") + `</p>
+<p class="nota">I file sono anche in ${esc(REGISTRO)}</p>
+<script>
+document.getElementById("copia").onclick = async function(){
+  var t = document.querySelector("main").innerText;
+  try{ var r = await fetch("/registro?giorno=${giornoDi(new Date())}&testo=1"); if(r.ok){ var x = await r.text(); t += "\\n\\n=== REGISTRO DI OGGI (ultime 400 righe) ===\\n" + x.split("\\n").slice(-400).join("\\n"); } }catch(_){}
+  try{ await navigator.clipboard.writeText(t); this.textContent = "Copiato ✓ — incollalo nel messaggio"; }
+  catch(_){ var ta=document.createElement("textarea"); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); this.textContent = "Copiato ✓"; }
+};
+</script></main></body></html>`;
+  res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(html);
+}
+async function registroDaPagina(req, res) {
+  let c = {};
+  try { c = JSON.parse((await leggiCorpo(req)).toString("utf8") || "{}"); } catch (_) { return json(res, 400, { errore: "non valido" }); }
+  const lista = Array.isArray(c) ? c.slice(0, 30) : [c];
+  for (const x of lista) {
+    if (!x || typeof x !== "object") continue;
+    const cosa = ["fermo", "coda", "cavo", "errore"].includes(x.cosa) ? x.cosa : "errore";
+    const pulito = { cosa, postazione: String(x.postazione || "").slice(0, 30), versione: String(x.versione || "").slice(0, 30),
+      da: Number(x.da) || undefined, a: Number(x.a) || undefined, dettaglio: x.dettaglio ? String(x.dettaglio).slice(0, 1500) : undefined };
+    const s = pulito.da && pulito.a ? Math.round((pulito.a - pulito.da) / 1000) : null;
+    const testo = cosa === "errore" ? String(x.testo || "").slice(0, 300)
+      : `${pulito.postazione || "pagina"}: ${cosa === "cavo" ? "collegamento perso" : cosa === "coda" ? "pagina in attesa" : "PC centrale FERMO"}` +
+        (s !== null ? ` per ${s} s (dalle ${oraDi(new Date(pulito.da))} alle ${oraDi(new Date(pulito.a))})` : "");
+    evento("pagina", testo, cosa === "errore" ? Object.assign(pulito, { testo }) : pulito);
+  }
+  return json(res, 200, { ok: true });
+}
+
 /* ---------------- AGGIORNAMENTO DELLE POSTAZIONI ----------------
    All'avvio ogni portatile lancia aggiorna.ps1: se il sito ha una versione più nuova del
    programma (server.mjs, rete.ps1, .bat…) la scarica. Le postazioni di solito non hanno
@@ -1555,6 +1797,17 @@ const server = http.createServer(async (req, res) => {
       daInviare: db.prepare("SELECT COUNT(*) AS n FROM da_inviare").get().n,
       fileDaInviare: db.prepare("SELECT COUNT(*) AS n FROM file_da_inviare").get().n, avvisi: statoCloud.avvisi,
       richieste: richiesteInCorso() });
+    if (url.pathname === "/registro") {
+      if (req.method === "POST") return await registroDaPagina(req, res);
+      const g = url.searchParams.get("giorno");
+      if (g && /^\d{4}-\d\d-\d\d$/.test(g)) {
+        let t = "";
+        try { t = fs.readFileSync(path.join(REGISTRO, g + ".txt"), "utf8"); } catch (_) { t = "(nessun registro per " + g + ")"; }
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+        return res.end(t);
+      }
+      return paginaRegistro(res);
+    }
     if (url.pathname === "/" ) { res.writeHead(302, { Location: "/pc.html" }); return res.end(); }
     if (url.pathname.startsWith("/lib/")) return serviFile(res, path.join(LIB, path.basename(url.pathname)));
     if (url.pathname.startsWith("/programma/")) return serviProgramma(res, decodeURIComponent(url.pathname.slice("/programma/".length)));
@@ -1597,6 +1850,7 @@ function cloudInSottofondo() {
     .then(prepariSpecchio);
 }
 server.listen(PORTA, "0.0.0.0", () => {
+  avviaRegistro();
   cloudInSottofondo();
   console.log("");
   console.log("  FAY LIVE — PC CENTRALE acceso");

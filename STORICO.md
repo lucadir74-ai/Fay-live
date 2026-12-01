@@ -34,6 +34,16 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 1 dic 2026 (2) + programma n.1 – da provare
+- **Registro dei problemi del PC centrale**: Altro > "Registro problemi del PC centrale" (solo sul centrale e sulle postazioni via cavo).
+  Il programma annota da solo accensioni, chiusure della finestra nera, spegnimenti di colpo (PC spento/riavviato o programma terminato),
+  blocchi di più di 4 secondi (con la sospensione del PC, chiesta a Windows) ed errori. Le pagine, quando finisce un "PC centrale FERMO",
+  "pagina in attesa" o "cavo staccato", lo raccontano al centrale con l'orario: la pagina del registro li mette accanto e dice il motivo
+  più probabile e cosa fare. Tasto "Copia per l'assistenza". File in dati\registro\ (un .txt per giorno + eventi.jsonl, 60 giorni).
+- **Finestra nera che non si blocca più con un clic** (modifica rapida di Windows spenta da _motore.bat → ete.ps1 -Azione finestra,
+  lanciato in parallelo perché cmd rimette la finestra com'era alla fine di ogni comando). Vale per la finestra classica; con Terminale Windows il problema non c'è.
+- FayLive-Unico riallineata alla versione pubblicata del 30 nov (server, LEGGIMI, foto-cloud.html erano rimasti indietro; copie in _prima-1dic).
+
 ### 1 dic 2026 (1) – da provare
 - **Tasto "Importa cartella" che sembrava non funzionare** (soprattutto sui PC nuovi; si sbloccava solo con "Cambia cartella della scheda").
   Causa: Chrome a volte non risponde mai alla domanda sul permesso della cartella scheda ricordata, e il tasto restava appeso lì.

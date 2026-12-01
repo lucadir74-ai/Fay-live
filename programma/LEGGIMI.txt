@@ -32,6 +32,15 @@ IL CAVO E' COLLEGATO BENE?
   "Diagnosi cavo.bat". Scrive sul desktop un file "FayLive-diagnosi-cavo-...txt" (non cambia
   niente): mandalo a chi segue Fay Live, dice perche' il collegamento e' caduto.
 
+SE COMPARE "PC CENTRALE FERMO" (REGISTRO DEI PROBLEMI)
+- Il PC centrale annota da solo ogni problema: quando il programma si accende, si chiude,
+  si spegne di colpo, resta bloccato, e quando una pagina vede "PC centrale FERMO".
+- Per vederli: in Fay Live sul PC centrale, Altro > "Registro problemi del PC centrale".
+  Per ogni problema c'e' scritto il motivo piu' probabile e cosa fare.
+- Tasto "Copia per l'assistenza": copia tutto, da incollare nel messaggio a chi segue Fay Live.
+- I file sono anche nella cartella dati\registro (uno per giorno, si tengono 60 giorni).
+- Non cliccare dentro la finestra nera: dal 1 dic non blocca piu' il programma, ma meglio evitarlo.
+
 L'ICONA E LA BARRA DELLE APPLICAZIONI
 L'icona "Fay Live" sul desktop ha il logo Frame. Per averla anche nella barra in basso:
 tasto destro sull'icona > (Mostra altre opzioni >) "Aggiungi alla barra delle applicazioni".

@@ -411,6 +411,7 @@
       <button id="btnSpazio" title="Quanto spazio occupano le foto sul cloud e quanto ne resta">Spazio sul cloud…</button>
       <button id="btnInvii" title="Giorno per giorno: a chi sono state inviate le foto, quali codici e se l'invio è riuscito">Registro invii</button>
       <button id="btnRegistro" title="Cronologia tecnica: richieste degli originali, caricamenti, invii, con orari ed errori">Registro tecnico</button>
+      <button id="btnRegistroCentrale" hidden title="Quando e perché il PC centrale si è fermato o le pagine sono rimaste senza risposta, con cosa fare">Registro problemi del PC centrale</button>
       <button id="btnEsportate" title="Quante foto sono state esportate, rullo per rullo">Foto esportate…</button>
       <button id="btnVetWm" title="Regola come appare la scritta sulle foto delle vetrine">Watermark vetrine…</button>
       <button id="btnArchive" title="Riattiva la cartella archivio di questa postazione (il permesso si perde a ogni ricaricamento della pagina)">Archivio…</button>
@@ -9530,7 +9531,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "1 dic 2026 (1)";
+const VERSIONE = "1 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
@@ -9543,6 +9544,51 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
      quando una smette di rispondere.
    Il battito parte da un thread separato: Chrome rallenta i timer delle schede in secondo
    piano (finestra di stampa aperta) e una postazione viva sembrerebbe scollegata. */
+/* REGISTRO DEI PROBLEMI SUL PC CENTRALE (1 dic). Quando una pagina vede "PC centrale FERMO",
+   "pagina in attesa" o "cavo staccato", appena torna tutto a posto lo racconta al PC centrale
+   (da quando a quando). Lì si mette accanto a quello che faceva il programma in quel momento
+   e la pagina /registro dice il motivo più probabile e cosa fare. Ci vanno anche gli errori
+   imprevisti di questa pagina (al massimo 20 per apertura, senza doppioni). */
+const registroCoda = [];
+let registroInVolo = false;
+function aRegistroCentrale(x){
+  if(!suCentrale()) return;
+  registroCoda.push(Object.assign({postazione: nomePostazione(), versione: VERSIONE}, x));
+  if(registroCoda.length > 30) registroCoda.shift();
+  inviaRegistroCentrale();
+}
+async function inviaRegistroCentrale(){
+  if(!registroCoda.length || registroInVolo) return;
+  registroInVolo = true;
+  const lotto = registroCoda.slice();
+  const ac = new AbortController(); const t = setTimeout(()=>ac.abort(), 8000);
+  try{
+    const r = await fetch("/registro", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(lotto), signal: ac.signal});
+    if(r.ok) registroCoda.splice(0, lotto.length);
+  }catch(_){}                                           // riprova da solo fra poco
+  finally{ clearTimeout(t); registroInVolo = false; }
+}
+setInterval(inviaRegistroCentrale, 30000);
+{
+  const giaDetti = new Set();
+  const erroreAlRegistro = (msg, stack)=>{
+    msg = String(msg || "").slice(0, 300);
+    // le richieste fallite ci sono già come "FERMO"/"cavo": qui solo gli errori veri della pagina
+    if(!msg || /Failed to fetch|NetworkError|AbortError|TimeoutError|signal is aborted|ResizeObserver/i.test(msg)) return;
+    if(giaDetti.has(msg) || giaDetti.size >= 20) return;
+    giaDetti.add(msg);
+    aRegistroCentrale({cosa:"errore", testo: msg, dettaglio: String(stack || "").slice(0, 1500)});
+  };
+  window.addEventListener("error", e=>{ erroreAlRegistro(e.message, e.error && e.error.stack || (e.filename + ":" + e.lineno)); });
+  window.addEventListener("unhandledrejection", e=>{ const r = e.reason; erroreAlRegistro(r && r.message || r, r && r.stack); });
+}
+try{
+  if(suCentrale()){
+    const b = $("btnRegistroCentrale"); b.hidden = false;
+    b.onclick = ()=>{ $("toolsMenu").hidden = true; window.open("/registro", "_blank"); };
+  }
+}catch(_){}
+
 (function spiaCavo(){
   if(!suCentrale()) return;
   const sonoIlCentrale = ["localhost","127.0.0.1","[::1]"].includes(location.hostname);
@@ -9550,6 +9596,7 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
   if(!box || !ban) return;
   box.hidden = false;
   let mancate = 0, giu = false, quantePrima = null, inCorso = false, inCoda = false;
+  let problemaDa = 0, problemaCosa = "";   // per il registro del PC centrale: da quando e che tipo di problema
   const ROSSO = ban.style.background || "#c62828";    // il colore normale della fascia (quella "in attesa" è arancione)
   const chiediStato = async (base)=>{
     const ac = new AbortController(); const t = setTimeout(()=>ac.abort(), 2500);
@@ -9576,6 +9623,7 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
     if(coda){
       if(++mancate < 2 || inCoda) return;
       inCoda = true; giu = false;
+      if(!problemaDa){ problemaDa = Date.now() - 6000; problemaCosa = "coda"; }
       const lente = (st.richieste && st.richieste.lente) || [];
       console.warn("[spia] il programma del PC centrale è acceso, ma questa pagina ha richieste ferme in fila. In corso nel programma:",
                    st.richieste ? st.richieste.n : "?", "· lente:", lente);
@@ -9597,6 +9645,7 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
         toast(inCoda && !giu ? "Pagina di nuovo in contatto col PC centrale"
               : sonoIlCentrale ? "PC centrale di nuovo attivo" : "Collegamento col PC centrale ripristinato", 5000);
         giu = false; inCoda = false;
+        if(problemaDa){ aRegistroCentrale({cosa: problemaCosa, da: problemaDa, a: Date.now()}); problemaDa = 0; }
         try{ svuotaCoda(); pullNuoveFoto(); }catch(_){}
       }
       if(sonoIlCentrale){
@@ -9614,6 +9663,8 @@ try{ $("stVersione").textContent = VERSIONE; }catch(_){}
       }
     }else if(++mancate >= 2 && !giu){
       giu = true; inCoda = false; ban.style.background = ROSSO;
+      if(!problemaDa) problemaDa = Date.now() - 6000;
+      problemaCosa = sonoIlCentrale ? "fermo" : "cavo";
       dot.style.background = "var(--danger)";
       lab.textContent = sonoIlCentrale ? "PC centrale FERMO" : "CAVO STACCATO";
       ban.textContent = sonoIlCentrale
