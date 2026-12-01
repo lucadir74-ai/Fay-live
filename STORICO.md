@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 1 dic 2026 – programma n.3 – da provare
+
+- **Report degli organizzatori a zero (Christmas, 28-30 nov)**: sul cloud arrivavano rulli, stampe e turno ma nessuna riga «foto», quindi il report web contava 0. Il PC centrale manda le foto a pacchi da 300: se il cloud ne rifiutava uno, si fermava e riprovava lo stesso pacco per sempre, così una sola foto difettosa bloccava tutte le altre (di tutti i giorni). Ora, se un pacco viene rifiutato, le righe si mandano una alla volta: le buone passano, quelle rifiutate restano sul PC e finiscono nel registro col motivo («⚠ foto X: rifiutata dal cloud …»). Le date impossibili (anno 0000, macchina senza data) si aggiustano prima di partire. Provato nella copia di prova con un cloud finto: 599 foto su 600 arrivate, quella rifiutata scritta nel registro.
+
 ### 1 dic 2026 (3) + programma n.2 – da provare
 
 - Tasto «Avvia slideshow» giallo come «Importa cartella» (✅ provato dall'utente).

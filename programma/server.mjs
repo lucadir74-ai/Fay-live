@@ -1050,6 +1050,8 @@ const qFatto = db.prepare("DELETE FROM da_inviare WHERE tab = ? AND chiave = ? A
 const inviato = (t, k) => !!qInviato.get(t, String(k));
 const giornataCloud = idLocale => { const m = qMappa.get("servizi", String(idLocale)); return m ? m.cloud : String(idLocale); };
 const conflittiRulli = new Set();         // rulli che NON si mandano (lettera già usata sul cloud da altri)
+const rifiutate = new Map();              // "tab|chiave" -> versione che il cloud ha rifiutato (si riprova quando cambia)
+const spiegaErrore = r => r.dati ? [r.dati.code, r.dati.message, r.dati.details, r.dati.hint].filter(Boolean).join(" · ") : "";
 
 async function cloudJson(metodo, percorso, corpo, extra) {
   const r = await fetch(CLOUD_URL + percorso, {
@@ -1076,9 +1078,14 @@ const fileInviato = (bucket, p) => !!qFileInviato.get(bucket + "/" + p);
    predefinito (o vuote). */
 const PREDEF_CLOUD = { stampe: 0, esportata: false, omaggi: 0, scarti: 0, copie: 1, conserva: false, richiesta_originale: false,
                        da_stampare: false, ultimo_num: 0, file: 0, file_venduti: 0, quante: 1 };
+/* Date impossibili (macchina fotografica senza data, anno 0000…): il cloud le rifiuta e con
+   loro tutto il pacco. Si mandano "aggiustate": l'ora di scatto diventa quella di import. */
+const dataBuona = v => { const d = new Date(v); const a = d.getUTCFullYear(); return !isNaN(d) && a >= 1900 && a <= 2200; };
 function rigaPerCloud(t, riga) {
   const out = {};
   for (const c of COLONNE[t]) out[c] = riga[c] !== undefined && riga[c] !== null ? riga[c] : (c in PREDEF_CLOUD ? PREDEF_CLOUD[c] : null);
+  for (const c of ["scattata_il", "creata_il", "creato_il"])
+    if (c in out && out[c] !== null && !dataBuona(out[c])) out[c] = (c === "scattata_il" && riga.creata_il && dataBuona(riga.creata_il)) ? riga.creata_il : ora();
   if (t === "servizi" && riga.solo_locale === undefined) out.solo_locale = true;
   if (t === "servizi") out.id = giornataCloud(riga.id);
   if (t === "rulli" || t === "attivita") out.servizio_id = giornataCloud(riga.servizio_id);
@@ -1185,15 +1192,37 @@ async function specchio() {
           continue;
         }
         if (t === "foto" && (conflittiRulli.has(riga.rullo_id) || !inviato("rulli", riga.rullo_id))) continue;
+        if (rifiutate.get(t + "|" + v.chiave) === v.ver) continue;     // già rifiutata così com'è: si riprova solo se cambia
         gruppo.push({ v, corpo: rigaPerCloud(t, riga) });
       }
+      const pref = t === "attivita" ? "resolution=ignore-duplicates,return=minimal" : "resolution=merge-duplicates,return=minimal";
       for (let i = 0; i < gruppo.length; i += 300) {
         const pezzo = gruppo.slice(i, i + 300);
-        const pref = t === "attivita" ? "resolution=ignore-duplicates,return=minimal" : "resolution=merge-duplicates,return=minimal";
         const r = await cloudJson("POST", `/rest/v1/${t}?on_conflict=id`, pezzo.map(x => x.corpo), { Prefer: pref });
-        if (!r.ok) { console.log(`  ⚠ invio ${t} non riuscito (${r.stato}): ${r.dati && r.dati.message || ""}`); break; }
-        inTransazione(() => pezzo.forEach(x => { qSegnaInviato.run(t, x.v.chiave); qFatto.run(t, x.v.chiave, x.v.ver); }));
-        nRighe += pezzo.length;
+        if (r.ok) {
+          inTransazione(() => pezzo.forEach(x => { qSegnaInviato.run(t, x.v.chiave); qFatto.run(t, x.v.chiave, x.v.ver); }));
+          nRighe += pezzo.length;
+          continue;
+        }
+        console.log(`  ⚠ invio ${t} non riuscito (${r.stato}): ${spiegaErrore(r)}`);
+        /* PACCO RIFIUTATO (1 dic). Prima ci si fermava qui e al giro dopo si riprovava lo STESSO
+           pacco: una sola riga difettosa bloccava per sempre tutte le altre (Christmas, 28-30 nov:
+           nessuna foto arrivata al cloud, report degli organizzatori a zero). Ora si riprova una
+           riga alla volta: le buone passano, quelle rifiutate restano qui, scritte nel registro. */
+        if (!r.stato || r.stato >= 500 || r.stato === 401) break;      // problema del cloud, non delle righe
+        let buone = 0, problemaCloud = false;
+        for (const x of pezzo) {
+          const r1 = await cloudJson("POST", `/rest/v1/${t}?on_conflict=id`, [x.corpo], { Prefer: pref });
+          if (r1.ok) { qSegnaInviato.run(t, x.v.chiave); qFatto.run(t, x.v.chiave, x.v.ver); buone++; continue; }
+          if (!r1.stato || r1.stato >= 500 || r1.stato === 401) { problemaCloud = true; break; }
+          rifiutate.set(t + "|" + x.v.chiave, x.v.ver);
+          const msg = `⚠ ${t} ${x.corpo.codice || x.corpo.azione || x.v.chiave}: rifiutata dal cloud (${r1.stato}) ${spiegaErrore(r1)}`;
+          if (statoCloud.avvisi.length < 50) statoCloud.avvisi.push(msg);
+          console.log("  " + msg);
+        }
+        nRighe += buone;
+        console.log(`  ↑ ${t}: ${buone} righe mandate una alla volta`);
+        if (problemaCloud) break;
       }
     }
     /* 2) cancellazioni fatte qui (svuota giornata, cancella sede…): si ripetono sul cloud.
