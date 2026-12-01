@@ -1,10 +1,10 @@
 {
-    "versione":  2026120103,
-    "data":  "1 dic 2026 n.3",
-    "note":  "Report organizzatori a zero: una foto rifiutata dal cloud bloccava l\u0027invio di tutte le altre. Ora si mandano una alla volta e le difettose finiscono nel registro.",
+    "versione":  2026120104,
+    "data":  "1 dic 2026 n.4",
+    "note":  "Un portatile collegato a un PC centrale gia\u0027 acceso parte da solo come postazione; un secondo centrale sullo stesso cavo viene bloccato anche con l\u0027indirizzo fisso",
     "file":  {
                  "server.mjs":  "124ef7a7849fc700e872f0b186d3efbfa21fabcfad109daf16ae903409414994",
-                 "rete.ps1":  "51f7d4fbaf12450ffe39be3844c9b76de930a2a12c46c7a69e9d8003c9e30a0e",
+                 "rete.ps1":  "9b18f84e7ee0d9afe07bf9a925c1597fb88d109d5a699b2e4f2309c4f80c1735",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "9ff09707be1735177b307801ee6e0b27392bc5ceb6e7604a462e521b66e11f31",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
@@ -12,7 +12,7 @@
                  "Cloud.bat":  "1c5cef6b6009c2c290390ccc4277107d979f38c0f0d63744572902970de3cca0",
                  "Diagnosi cavo.bat":  "5e89180df0c0ed725945b7c57b5c2f13f940eb897e2ed374eb1d80ee2b6f2518",
                  "Prepara questo PC.bat":  "8e711edf9c8e929a64bf3fa3b996bd8ffc841cf6f19f597dbf12db7a97c6fb63",
-                 "LEGGIMI.txt":  "7b3060cadaf643a42cd5b548d4ec055bd5b4b3dd0ba3fdc276aec9db984d2a51",
+                 "LEGGIMI.txt":  "bb24cf39741a7ab66bb470bf1c50c6befd3fee878bcbc275c0ef180d798f1eee",
                  "faylive.ico":  "168c56ce9c79ab31fe7d5f2713de1c1066982d76818730581418f89a079cbfd0",
                  "pagine/foto-cloud.html":  "ca43baf8a3ef10e9edd0c3d26d392c3d82502f76965a48d28a7ea7263b7210ce",
                  "lib/qrcode.js":  "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780",

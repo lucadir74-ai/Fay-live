@@ -178,6 +178,34 @@ function Ha-IpCentrale($scheda) {
   return $false
 }
 
+# Due PC centrali sullo stesso cavo hanno lo stesso indirizzo: Windows se ne accorge e, su chi
+# arriva per secondo, segna l'indirizzo come "Duplicate" (e di solito mostra "conflitto di indirizzi IP").
+# Ha-IpCentrale non basta per accorgersene: dice solo che l'indirizzo e' impostato, non che e' in uso.
+# Questo controllo serve soprattutto quando il portatile ha GIA' l'indirizzo fisso da centrale (lo era
+# l'ultima volta): in quel caso Porta-Aperta busserebbe a se' stesso e non vedrebbe l'altro centrale.
+function Ip-Duplicato {
+  foreach ($s in (Schede-Cavo | Where-Object Status -eq 'Up')) {
+    # "Tentative" = Windows sta ancora controllando che nessun altro abbia l'indirizzo: aspetto l'esito
+    for ($i = 0; $i -lt 6; $i++) {
+      $a = @(Get-NetIPAddress -InterfaceIndex $s.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+             Where-Object { $_.IPAddress -eq $IP_CENTRALE })
+      if (-not ($a | Where-Object { "$($_.AddressState)" -eq 'Tentative' })) { break }
+      Start-Sleep -Milliseconds 500
+    }
+    if ($a | Where-Object { "$($_.AddressState)" -eq 'Duplicate' }) { return $true }
+  }
+  return $false
+}
+function Blocca-SecondoCentrale {
+  Write-Host ""
+  Write-Host "  [X] Sul cavo c'e' gia' un altro portatile con l'indirizzo del PC centrale." -ForegroundColor Red
+  Info "Ci puo' essere un solo PC centrale: questo portatile NON parte come centrale."
+  Info "- Se il PC centrale giusto e' l'altro: chiudi qui, riapri Fay Live e premi 2 (postazione)."
+  Info "- Se il centrale deve essere QUESTO: sull'altro portatile apri Fay Live e premi 2"
+  Info "  (cosi' lascia libero l'indirizzo), poi stacca e riattacca il cavo di questo PC e riprova con 1."
+  Attendi-Tasto; exit 1
+}
+
 function Chiave-Scheda($scheda) {
   return "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($scheda.InterfaceGuid)"
 }
@@ -237,8 +265,12 @@ function Controllo-Avvio {
       exit 0
     }
   }
+  # un secondo PC centrale sullo stesso cavo: Windows ha segnato l'indirizzo come doppio -> non si parte
+  if (Ip-Duplicato) { Blocca-SecondoCentrale }
   # la scheda non deve "addormentarsi" a meta' servizio (su un PC preparato si sistema da solo, in silenzio)
   if ((Risparmio-Attivo $pronta[0]) -and (Preparato)) { try { Esegui-ComeAdmin 'centrale' } catch { } }
+  # la riconfigurazione qui sopra rifa' il controllo di Windows: se ora risulta doppio, stop
+  if (Ip-Duplicato) { Blocca-SecondoCentrale }
   if (-not (Controlla-Stampante)) { exit 1 }
   $viva = @(Schede-Cavo | Where-Object { Ha-IpCentrale $_ })
   if ($viva.Count -eq 0 -or $viva[0].Status -ne 'Up') {
@@ -539,6 +571,23 @@ function Icona-Unica {
   }
 }
 
+# C'e' gia' un ALTRO PC centrale acceso sul cavo? (serve per partire da soli come postazione)
+function Centrale-Altrove {
+  # questo stesso PC sta gia' facendo da centrale: non e' "un altro"
+  $c = New-Object System.Net.Sockets.TcpClient
+  try { $r = $c.BeginConnect('127.0.0.1', $PORTA, $null, $null); if ($r.AsyncWaitHandle.WaitOne(300) -and $c.Connected) { return $false } } catch { } finally { $c.Close() }
+  $attive = @(Schede-Cavo | Where-Object Status -eq 'Up')
+  if ($attive.Count -eq 0) { return $false }
+  # se questa presa ha ancora l'indirizzo da centrale, bussare a quell'indirizzo vorrebbe dire bussare
+  # a se' stessi: l'altro centrale si riconosce solo dall'indirizzo segnato come doppio da Windows
+  if (@($attive | Where-Object { Ha-IpCentrale $_ }).Count -gt 0) { return (Ip-Duplicato) }
+  $c = New-Object System.Net.Sockets.TcpClient
+  try {
+    $r = $c.BeginConnect($IP_CENTRALE, $PORTA, $null, $null)
+    return ($r.AsyncWaitHandle.WaitOne(800) -and $c.Connected)
+  } catch { return $false } finally { $c.Close() }
+}
+
 function Scelta-Ruolo {
   Icona-Unica
   Write-Host ""
@@ -548,13 +597,30 @@ function Scelta-Ruolo {
   Write-Host "  2 = POSTAZIONE    (si collega al PC centrale, vede e stampa)"
   Write-Host ""
   Write-Host "  Premi 1 oppure 2 (Esc per uscire)"
+  Write-Host "  Se sul cavo c'e' gia' un PC centrale acceso, questo portatile parte da solo come postazione." -ForegroundColor DarkGray
   $prep = Preparato
   if (-not $prep) {
     Write-Host ""
     Write-Host "  (Questo PC non e' ancora preparato: premi P per prepararlo una volta sola," -ForegroundColor DarkGray
     Write-Host "   cosi' Fay Live non chiedera' piu' permessi a Windows. Funziona anche senza.)" -ForegroundColor DarkGray
   }
+  $prossimoControllo = Get-Date
   while ($true) {
+    # mentre si aspetta il tasto, ogni 2 secondi si guarda se sul cavo e' comparso un PC centrale:
+    # se c'e', questo portatile puo' essere solo postazione e parte da solo (anche senza premere 2)
+    if (-not [Console]::KeyAvailable) {
+      if ((Get-Date) -ge $prossimoControllo) {
+        if (Centrale-Altrove) {
+          Write-Host ""
+          Ok "PC centrale trovato sul cavo: questo portatile parte come POSTAZIONE"
+          Start-Sleep -Seconds 1
+          exit 20
+        }
+        $prossimoControllo = (Get-Date).AddSeconds(2)
+      }
+      Start-Sleep -Milliseconds 150
+      continue
+    }
     $k = [Console]::ReadKey($true)
     if ($k.KeyChar -eq '1') { exit 10 }
     if ($k.KeyChar -eq '2') { exit 20 }
