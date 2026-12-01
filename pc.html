@@ -443,7 +443,7 @@
     <input type="text" id="searchBox" placeholder="Cerca codice  ( / )" title="Un codice apre la foto. Più codici insieme (anche separati da spazio o virgola) si selezionano: invio apre la vista insieme.">
     <span id="searchHint" hidden></span>
     <button id="btnSlidePrev" title="Slideshow: schermata precedente (poi riparte da solo)" hidden>◀</button>
-    <button id="btnMonitor">Avvia slideshow</button>
+    <button id="btnMonitor" class="primary">Avvia slideshow</button>
     <button id="btnSlideNext" title="Slideshow: schermata successiva (poi riparte da solo)" hidden>▶</button>
     <button id="btnMonClose" title="Chiude il monitor cliente" hidden>✕</button>
   </header>
@@ -9531,7 +9531,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "1 dic 2026 (2)";
+const VERSIONE = "1 dic 2026 (3)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
