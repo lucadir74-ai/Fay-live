@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 1 dic 2026 – programma n.4 – da provare
+
+- Postazione automatica: mentre la schermata 1/2 aspetta il tasto, ogni 2 s si guarda se sul cavo risponde un altro PC centrale (169.254.50.1); se sì, il portatile parte da solo come postazione. Il tasto 1/2 resta per la scelta a mano.
+- Un secondo centrale sullo stesso cavo viene bloccato anche se ha già l'indirizzo fisso da centrale.
+- Queste due modifiche erano state fatte il 1/12 ma erano rimaste sul ramo `fix/secondo-centrale-sul-cavo`, mai unito a main: per questo «non funzionava». Ora unite e pubblicate come n.4.
+
 ### 1 dic 2026 – programma n.3 – da provare
 
 - **Report degli organizzatori a zero (Christmas, 28-30 nov)**: sul cloud arrivavano rulli, stampe e turno ma nessuna riga «foto», quindi il report web contava 0. Il PC centrale manda le foto a pacchi da 300: se il cloud ne rifiutava uno, si fermava e riprovava lo stesso pacco per sempre, così una sola foto difettosa bloccava tutte le altre (di tutti i giorni). Ora, se un pacco viene rifiutato, le righe si mandano una alla volta: le buone passano, quelle rifiutate restano sul PC e finiscono nel registro col motivo («⚠ foto X: rifiutata dal cloud …»). Le date impossibili (anno 0000, macchina senza data) si aggiustano prima di partire. Provato nella copia di prova con un cloud finto: 599 foto su 600 arrivate, quella rifiutata scritta nel registro.
