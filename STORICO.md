@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 1 dic 2026 (1) – da provare
+- **Tasto "Importa cartella" che sembrava non funzionare** (soprattutto sui PC nuovi; si sbloccava solo con "Cambia cartella della scheda").
+  Causa: Chrome a volte non risponde mai alla domanda sul permesso della cartella scheda ricordata, e il tasto restava appeso lì.
+  Ora si aspetta al massimo 1,5 s (20 s se Chrome mostra la richiesta "Consentire di vedere i file?"): se tace, la cartella si dimentica
+  e si apre la scelta della cartella come la prima volta (eventualmente con la finestrella "clicca di nuovo"). Anche la lettura della cartella ricordata ha un limite di 30 s.
 ### 30 nov 2026 (1) – da provare
 - **Cloud automatico SPENTO di serie sul PC centrale** (Altro > "Cloud automatico", si cambia solo dal centrale; le postazioni vedono lo stato).
   Spento: niente sedi né giornate scaricate dal cloud, niente invii (resta tutto in coda, non si perde), le giornate nuove nascono "solo numeri",

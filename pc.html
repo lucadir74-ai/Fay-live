@@ -1890,11 +1890,19 @@ async function permessoScheda(){
   let h = null;
   try{ h = await idb.get(SCHEDA_KEY); }catch(_){}
   if(!h || !h.queryPermission) return null;
+  /* 1 dic: sui PC nuovi Chrome può non rispondere MAI alla domanda sul permesso della
+     cartella ricordata (come per l'export il 26/11): il tasto restava appeso e si sbloccava
+     solo con «Cambia cartella della scheda», che questo passo lo salta. Ora si aspetta poco:
+     se Chrome tace, si dimentica la cartella e si apre la scelta come la prima volta. */
   try{
-    let perm = await h.queryPermission({mode:"read"});
-    if(perm !== "granted") perm = await h.requestPermission({mode:"read"});
+    let perm = await permessoEntro(h.queryPermission({mode:"read"}), 1500);
+    if(perm !== "granted") perm = await permessoEntro(h.requestPermission({mode:"read"}), 20000);
     return perm === "granted" ? h : null;
-  }catch(_){ return null; }
+  }catch(err){
+    tracciaImport("permesso della cartella ricordata:", (err && err.name) || err);
+    if(err && err.name === "TimeoutError"){ try{ await idb.del(SCHEDA_KEY); }catch(_){} }
+    return null;
+  }
 }
 async function schedaInserita(h){
   try{ const it = h.entries(); await it.next(); return true; }   // si legge? allora la scheda c'è
@@ -1984,7 +1992,8 @@ async function importaCartellaClic(){
     if(c === true){
       toast("Leggo la scheda («" + salvata.name + "»)…");
       let lette = null;
-      try{ lette = await leggiCartellaFoto(salvata); }catch(err){ tracciaImport("cartella ricordata non leggibile", err); }
+      // anche la lettura della cartella ricordata non deve poter restare appesa per sempre
+      try{ lette = await permessoEntro(leggiCartellaFoto(salvata), 30000); }catch(err){ tracciaImport("cartella ricordata non leggibile", err); }
       if(!lette){
         await dimenticaScheda("non leggibile");
         toast("La cartella «" + salvata.name + "» non si legge più: scegli la cartella della scheda", 8000);
@@ -9521,7 +9530,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "30 nov 2026 (1)";
+const VERSIONE = "1 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
