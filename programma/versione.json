@@ -1,10 +1,10 @@
 {
-    "versione":  2026120102,
-    "data":  "1 dic 2026 n.2",
-    "note":  "Chiudendo la finestra di Fay Live si chiude anche la finestra nera del PC centrale",
+    "versione":  2026120103,
+    "data":  "1 dic 2026 n.3",
+    "note":  "Un secondo PC centrale sullo stesso cavo viene bloccato anche quando ha gia' l'indirizzo fisso da centrale",
     "file":  {
                  "server.mjs":  "f09898ada12b1d972ed71fa6e0c3978637141adab6229dc0b2eae527fac901a5",
-                 "rete.ps1":  "51f7d4fbaf12450ffe39be3844c9b76de930a2a12c46c7a69e9d8003c9e30a0e",
+                 "rete.ps1":  "3bc98d637771ddf507e7c11044893d40f08b0123b4eb999c2aeabb4cee3b1ec8",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "9ff09707be1735177b307801ee6e0b27392bc5ceb6e7604a462e521b66e11f31",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
