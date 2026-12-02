@@ -38,6 +38,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 - La n.4 non funzionava alla prova dell'utente: tolta. La n.5 ha gli stessi file della n.3 (cambia solo il numero, perché gli aggiornamenti vanno solo avanti). Si torna a premere 2 sulla postazione.
 
+### 2 dic 2026 (1) – da provare
+
+- **PC sempre sveglio finché Fay Live è aperto**: a volte un PC (centrale o postazione) andava in sospensione o spegneva lo schermo a metà servizio, e la rete via cavo cadeva. Ora pc.html chiede a Chrome di tenere acceso lo schermo (Wake Lock): finché la finestra di Fay Live è aperta, Windows non spegne lo schermo e non sospende il PC per inattività. Nessuna impostazione di Windows cambiata: chiuso Fay Live il PC torna come prima. Il coperchio chiuso sospende ancora (scelta di Luca). Ridotta a icona la finestra, la richiesta cade e si riprende appena torna visibile. Nessun file di `programma` toccato.
+
 ### 1 dic 2026 – programma n.4 – ❌ non funzionava, tolta con la n.5
 
 - Postazione automatica: mentre la schermata 1/2 aspetta il tasto, ogni 2 s si guarda se sul cavo risponde un altro PC centrale (169.254.50.1); se sì, il portatile parte da solo come postazione. Il tasto 1/2 resta per la scelta a mano.
@@ -59,7 +63,8 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
   blocchi di più di 4 secondi (con la sospensione del PC, chiesta a Windows) ed errori. Le pagine, quando finisce un "PC centrale FERMO",
   "pagina in attesa" o "cavo staccato", lo raccontano al centrale con l'orario: la pagina del registro li mette accanto e dice il motivo
   più probabile e cosa fare. Tasto "Copia per l'assistenza". File in dati\registro\ (un .txt per giorno + eventi.jsonl, 60 giorni).
-- **Finestra nera che non si blocca più con un clic** (modifica rapida di Windows spenta da _motore.bat → ete.ps1 -Azione finestra,
+- **Finestra nera che non si blocca più con un clic** (modifica rapida di Windows spenta da _motore.bat → 
+ete.ps1 -Azione finestra,
   lanciato in parallelo perché cmd rimette la finestra com'era alla fine di ogni comando). Vale per la finestra classica; con Terminale Windows il problema non c'è.
 - FayLive-Unico riallineata alla versione pubblicata del 30 nov (server, LEGGIMI, foto-cloud.html erano rimasti indietro; copie in _prima-1dic).
 

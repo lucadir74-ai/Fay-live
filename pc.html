@@ -9531,8 +9531,34 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "1 dic 2026 (3)";
+const VERSIONE = "2 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
+
+/* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
+   postazione) andasse in sospensione o spegnesse lo schermo a meta' servizio: la rete via cavo
+   cadeva e al risveglio l'adattatore USB spesso non ripartiva. Qui la pagina chiede a Chrome
+   di tenere acceso lo schermo (Wake Lock): finche' la richiesta e' attiva Windows non spegne lo
+   schermo e non sospende il PC per inattivita'. Non cambia nessuna impostazione di Windows:
+   chiuso Fay Live, il PC torna a comportarsi come sempre. Il coperchio chiuso invece sospende
+   lo stesso (scelta di Luca). Chrome toglie la richiesta quando la finestra viene ridotta a
+   icona: la si richiede appena torna visibile, e comunque ogni minuto se e' caduta.
+   Sulle postazioni funziona perche' rete.ps1 apre Chrome trattando il PC centrale come sicuro. */
+const tieniSveglio = { lock: null, inCorso: false };
+async function chiediSveglio(){
+  if(tieniSveglio.inCorso || tieniSveglio.lock || document.hidden) return;
+  if(!("wakeLock" in navigator)) return;
+  tieniSveglio.inCorso = true;
+  try{
+    const l = await navigator.wakeLock.request("screen");
+    tieniSveglio.lock = l;
+    l.addEventListener("release", ()=>{ if(tieniSveglio.lock === l) tieniSveglio.lock = null; });
+  }catch(e){ console.warn("[Fay Live] schermo sempre acceso non disponibile:", e && e.message); }
+  finally{ tieniSveglio.inCorso = false; }
+}
+document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) chiediSveglio(); });
+window.addEventListener("focus", chiediSveglio);
+setInterval(chiediSveglio, 60000);
+chiediSveglio();
 
 /* SPIA DEL COLLEGAMENTO VIA CAVO (11 nov). Solo quando la pagina arriva dal PC centrale.
    Prima un cavo staccato o entrato male non si vedeva: la pagina restava lì, le foto nuove
