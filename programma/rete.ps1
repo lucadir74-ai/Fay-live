@@ -19,7 +19,8 @@ $CARTELLA_POSTAZIONE = 'C:\FayLive-Postazione'
 $UNICO = Test-Path (Join-Path $BASE 'Fay Live.bat')
 # Chrome riservato a Fay Live: stampa diretta senza finestra di Windows
 $PROFILO_CHROME = 'C:\FayLive-Chrome'
-$NOME_STAMPANTE = 'DNP|DS620|DS-620|DS 620'
+# stampanti fotografiche accettate: DNP (DS620...) e Mitsubishi (CP-D70, CP-D80, CP-D90, CP-K60, CP-M1...)
+$NOME_STAMPANTE = 'DNP|DS620|DS-620|DS 620|Mitsubishi|CP-?D\d|CP-?K\d|CP-?M\d|CP-?W\d'
 # senza cavo verso il centrale, con internet, la postazione puo' lavorare sulla versione online
 $URL_ONLINE = 'https://fay-live.vercel.app/pc.html'
 
@@ -274,9 +275,9 @@ function Controlla-Stampante {
   try { $pred = Get-CimInstance Win32_Printer -Filter "Default=True" -ErrorAction Stop | Select-Object -First 1 } catch { }
   if ($pred -and $pred.Name -match $NOME_STAMPANTE) { Ok "Stampa diretta sulla $($pred.Name)"; return $true }
   Write-Host ""
-  if ($pred) { Attenzione "La stampante predefinita e' '$($pred.Name)', NON la DNP: le foto andrebbero li' senza chiedere." }
+  if ($pred) { Attenzione "La stampante predefinita e' '$($pred.Name)', NON la DNP o la Mitsubishi: le foto andrebbero li' senza chiedere." }
   else       { Attenzione "Nessuna stampante predefinita: le foto non verrebbero stampate." }
-  Info "Per sistemare: Impostazioni > Bluetooth e dispositivi > Stampanti e scanner > DNP > Imposta come predefinita"
+  Info "Per sistemare: Impostazioni > Bluetooth e dispositivi > Stampanti e scanner > DNP o Mitsubishi > Imposta come predefinita"
   Info "(e prima togli la spunta a 'Consenti a Windows di gestire la stampante predefinita')."
   return (Chiedi-SN "Apro Fay Live lo stesso?")
 }
@@ -622,8 +623,8 @@ function Prepara-PC {
       New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Windows' -Name LegacyDefaultPrinterMode -Value 1 -PropertyType DWord -Force | Out-Null
       Invoke-CimMethod -InputObject $dnp[0] -MethodName SetDefaultPrinter | Out-Null
       Ok "Stampante predefinita: $($dnp[0].Name)"
-    } elseif ($dnp.Count -eq 0) { Attenzione "Stampante DNP non installata su questo PC: installala e impostala come predefinita." }
-    else { Attenzione "Trovate piu' stampanti DNP ($($dnp.Name -join ', ')): scegli tu quella predefinita dalle Impostazioni." }
+    } elseif ($dnp.Count -eq 0) { Attenzione "Stampante DNP o Mitsubishi non installata su questo PC: installala e impostala come predefinita." }
+    else { Attenzione "Trovate piu' stampanti fotografiche ($($dnp.Name -join ', ')): scegli tu quella predefinita dalle Impostazioni." }
   } catch { Attenzione "Stampante non controllata: $($_.Exception.Message)" }
 
   # copia protetta dello script (solo gli amministratori possono cambiarla) + attivita' pianificate

@@ -34,6 +34,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 3 dic 2026 – programma n.2 – da provare
+- **Stampante:** all'avvio è accettata come predefinita anche una Mitsubishi (CP-D70/D80/D90, CP-K60, CP-M1...), non solo la DNP: niente più avviso giallo «Apro Fay Live lo stesso?». Anche «Prepara questo PC» la mette come predefinita.
+
 ### 3 dic 2026 (2) – da provare
 
 - **Impostazioni della sede aggiornate da sole su tutti i PC**: se si cambia la riga dello slideshow (o secondi per scatto, cornice, conti…) su un PC, gli altri PC con la stessa sede aperta la prendono entro circa 20 secondi, senza riaprire la sede (avviso «Impostazioni della sede aggiornate da un altro PC»). Se su quel PC è aperto il pannello Impostazioni, aspetta che venga chiuso. Nessun file di `programma` toccato.
