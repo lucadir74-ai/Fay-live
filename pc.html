@@ -4586,7 +4586,7 @@ function filteredPhotos(){
 function vdGiornata(){
   try{
     const righe = datiReport();
-    return Object.keys(righe).reduce((s,k)=> s + venduteRullo(righe[k]), 0);
+    return Object.keys(righe).reduce((s,k)=> s + venduteRullo(righe[k]), 0) + fogliDaAltriGiorni();
   }catch(_){ return 0; }
 }
 function renderTabs(){
@@ -8238,6 +8238,10 @@ async function leggiStampeIncrociate(){
       }
     }
   }catch(err){ console.warn("stampe incrociate", err); }
+  /* 3 dic: questi fogli sono incassati STASERA, quindi entrano nelle vendute e
+     nell'incasso di questa giornata (riga «Foto di altri giorni»). Legati al servizio:
+     aprendo un'altra giornata non si trascinano dietro. */
+  state.stampeDentro = {sid: cloud.servizio.id, n: vuoto.totDentro};
   return vuoto;
 }
 
@@ -8331,6 +8335,13 @@ function datiReport(){
    del giorno in cui sono uscite dalla stampante, non in questo. */
 function stampeGiornata(r){ return Math.max(0, (r.stampe||0) - (r.fuori||0)); }
 function venduteRullo(r){ return Math.max(0, stampeGiornata(r) - (r.omaggi||0) - (r.scarti||0)) + (r.file||0); }
+/* Fogli stampati in questa giornata su foto di ALTRE giornate (della stessa sede): l'incasso
+   è di oggi, quindi si sommano alle stampe e alle vendute di oggi. Nel report della
+   giornata delle foto, invece, sono tolti (colonna «Altri giorni»). */
+function fogliDaAltriGiorni(){
+  const d = state.stampeDentro;
+  return (d && cloud.servizio && String(d.sid) === String(cloud.servizio.id)) ? (d.n||0) : 0;
+}
 
 // salva sul cloud il valore digitato, così lo vedono anche le altre postazioni
 async function salvaStat(L, campo, valore){
@@ -8438,7 +8449,10 @@ function salvaGiornataConti(sid, dati){
 }
 function righeContiDaReport(){
   const d = datiReport();
-  return Object.keys(d).map(L=>({stampe: stampeGiornata(d[L]), omaggi: d[L].omaggi||0, scarti: d[L].scarti||0}));
+  const out = Object.keys(d).map(L=>({stampe: stampeGiornata(d[L]), omaggi: d[L].omaggi||0, scarti: d[L].scarti||0}));
+  const altri = fogliDaAltriGiorni();
+  if(altri) out.push({stampe: altri, omaggi: 0, scarti: 0});
+  return out;
 }
 // i numeri dentro il Report giornata (si ridisegnano quando cambiano omaggi/scarti o la cassa)
 function htmlConti(c){
@@ -8531,7 +8545,8 @@ async function apriStats(){
   const L = Object.keys(righe).sort();
   const tot = {foto:0, stampe:0, omaggi:0, scarti:0, file:0};
   L.forEach(k=>{ ["foto","stampe","omaggi","scarti","file"].forEach(c=> tot[c]+=righe[k][c]); });
-  const vendute = L.reduce((s,k)=> s + venduteRullo(righe[k]), 0);
+  const altri = fogliDaAltriGiorni();
+  const vendute = L.reduce((s,k)=> s + venduteRullo(righe[k]), 0) + altri;
 
   $("statsWhen").textContent = (cloud.sede? cloud.sede.nome : "—")+
     (cloud.servizio? " — "+cloud.servizio.data_servizio : "");
@@ -8559,9 +8574,16 @@ async function apriStats(){
       <td ${td}><input type="number" min="0" ${inp} data-l="${k}" data-c="file_venduti" value="${r.file}"></td>
       <td ${td}><b data-v="${k}">${venduteRullo(r)}</b></td></tr>`;
   });
+  /* Foto di altre giornate stampate stasera: incasso di stasera, quindi stanno qui. */
+  if(altri){
+    h += `<tr title="Foto di altre giornate stampate in questa serata: l'incasso è di stasera">
+      <td style="padding:6px 10px;border-top:1px solid var(--line);font-weight:700" colspan="2">Foto di altri giorni</td>
+      <td ${td}>${altri}</td><td ${td}>—</td><td ${td}>—</td><td ${td}>—</td><td ${td}>—</td><td ${td}>—</td>
+      <td ${td}><b>${altri}</b></td></tr>`;
+  }
   h += `<tr style="background:rgba(255,255,255,.04);font-weight:800">
       <td style="padding:8px 10px;border-top:2px solid var(--line)">TOTALE</td>
-      <td ${td}>${tot.foto}</td><td ${td} id="stTotStampe">${L.reduce((a,k)=>a+stampeGiornata(righe[k]),0)}</td>
+      <td ${td}>${tot.foto}</td><td ${td} id="stTotStampe">${L.reduce((a,k)=>a+stampeGiornata(righe[k]),0) + altri}</td>
       <td ${td} style="color:var(--muted)">${incrociate.totFuori || "—"}</td>
       <td ${td} id="stTotOm">${tot.omaggi}</td><td ${td} id="stTotSc">${tot.scarti}</td>
       <td ${td} id="stTotNulle">${tot.omaggi+tot.scarti}</td>
@@ -8579,8 +8601,8 @@ async function apriStats(){
       <div style="font-size:13px;line-height:1.9">` +
       incrociate.dentro.map(x=>`<div>${x.giorno}: <b>${x.fogli}</b> fogli</div>`).join("") +
       `<div style="margin-top:6px">Totale fogli in più stampati stasera: <b>${incrociate.totDentro}</b></div>
-       <div style="color:var(--muted);font-size:12px">Non entrano nella tabella qui sopra, che riguarda i rulli
-       di questa giornata: nel report di quelle giornate compaiono nella colonna "Altri giorni".</div>
+       <div style="color:var(--muted);font-size:12px">Sono già sommati alle vendute e all'incasso di stasera
+       (riga «Foto di altri giorni»). Nel report di quelle giornate sono tolti: compaiono nella colonna "Altri giorni".</div>
       </div>`;
   }
 
@@ -8671,9 +8693,10 @@ function aggiornaVendute(){
     if(n) n.textContent = (r.omaggi||0)+(r.scarti||0);
   });
   const set=(id,v)=>{ const e=$(id); if(e) e.textContent=v; };
-  set("stTotStampe", Object.keys(righe).reduce((a,k)=>a+stampeGiornata(righe[k]),0));
+  const altri = fogliDaAltriGiorni();
+  set("stTotStampe", Object.keys(righe).reduce((a,k)=>a+stampeGiornata(righe[k]),0) + altri);
   set("stTotOm", tO); set("stTotSc", tSc); set("stTotNulle", tO+tSc);
-  set("stTotFile", tF); set("stTotVen", tV);
+  set("stTotFile", tF); set("stTotVen", tV + altri);
   segnaRigheTroppe(righe);
   { const c = $("statsConti"); if(c && c._ridisegna) c._ridisegna(); }   // omaggi/scarti cambiano incasso e quota
 }
@@ -8701,10 +8724,12 @@ $("statsCsv").onclick = ()=>{
   L.forEach(k=>{ const r=righe[k];
     csv += [k, r.foto, stampeGiornata(r), r.fuori||0, r.omaggi, r.scarti, r.file, venduteRullo(r)].join(";")+"\n";
   });
+  const altriCsv = fogliDaAltriGiorni();
+  if(altriCsv) csv += ["Foto di altri giorni", 0, altriCsv, 0, 0, 0, 0, altriCsv].join(";")+"\n";
   { const t = L.reduce((a,k)=>{ const r=righe[k];
       a.foto+=r.foto; a.stampe+=stampeGiornata(r); a.fuori+=(r.fuori||0);
       a.omaggi+=r.omaggi; a.scarti+=r.scarti; a.file+=r.file; a.vendute+=venduteRullo(r); return a;
-    }, {foto:0,stampe:0,fuori:0,omaggi:0,scarti:0,file:0,vendute:0});
+    }, {foto:0,stampe:altriCsv,fuori:0,omaggi:0,scarti:0,file:0,vendute:altriCsv});
     csv += ["TOTALE", t.foto, t.stampe, t.fuori, t.omaggi, t.scarti, t.file, t.vendute].join(";")+"\n"; }
   // turno e incasso: righe in fondo, solo per le sedi che li usano (i conti sono già in memoria dal report aperto)
   const cC = $("statsConti"), kC = contiSede();
@@ -8940,7 +8965,7 @@ function pdfReport(titolo, blocchi, sotto){
         if(y > FONDO) pagina();
         pdf.testo(M+8, y, d.giorno + ": " + d.fogli + " fogli", 9.5); y += 14;
       });
-      pdf.testo(M+8, y, "Non sono nella tabella qui sopra: contano nel report di quelle giornate (colonna Altri gg).", 8.5, false, 0.45);
+      pdf.testo(M+8, y, "Già sommati alle vendute di questa serata (riga + Foto di altri giorni); nel report di quelle giornate sono tolti.", 8.5, false, 0.45);
       y += 14;
     }
 
@@ -8972,6 +8997,10 @@ async function pdfGiornata(){
     return {lettera:L, desc:state.letterDesc[L]||"", foto:r.foto, stampe:stampeGiornata(r), fuori:r.fuori||0,
             omaggi:r.omaggi||0, scarti:r.scarti||0, file:r.file||0, vendute:venduteRullo(r)};
   });
+  // foto di altre giornate stampate stasera: incasso di stasera (vedi fogliDaAltriGiorni)
+  const altri = fogliDaAltriGiorni();
+  if(altri) righe.push({lettera:"+", desc:"Foto di altri giorni", altri:true, foto:0, stampe:altri, fuori:0,
+                        omaggi:0, scarti:0, file:0, vendute:altri});
   const sede = cloud.sede ? cloud.sede.nome : "Sede";
   const giorno = cloud.servizio.data_servizio;
   const dLunga = (()=>{ const d=new Date(giorno+"T12:00:00");
@@ -9006,7 +9035,7 @@ $("statsWa").onclick = async ()=>{
     const tot = righe.reduce((t,r)=>{ ["stampe","omaggi","scarti","file","vendute"].forEach(c=>t[c]+=r[c]); return t; },
                              {stampe:0, omaggi:0, scarti:0, file:0, vendute:0});
     const testo = `Report giornata — ${sede}, ${dLunga}\n` +
-      righe.map(r=>`Rullo ${r.lettera}: ${r.vendute} vendute (stampe ${r.stampe}, omaggi ${r.omaggi}, scarti ${r.scarti}, file ${r.file})`).join("\n") +
+      righe.map(r=> r.altri ? `Foto di altri giorni: ${r.vendute} vendute (stampate stasera)` : `Rullo ${r.lettera}: ${r.vendute} vendute (stampe ${r.stampe}, omaggi ${r.omaggi}, scarti ${r.scarti}, file ${r.file})`).join("\n") +
       `\nTOTALE: ${tot.vendute} vendute (stampe ${tot.stampe}, omaggi ${tot.omaggi}, scarti ${tot.scarti}, file ${tot.file})` +
       (conti ? `\n\nIncasso: ${conti.vendute} stampe × ${euro(conti.prezzo)} = ${euro(conti.incasso)}` +
                (conti.cassa!==null ? `\nCassa vera: ${euro(conti.cassa)} (differenza ${conti.differenza>0?"+":""}${euro(conti.differenza)})` : "") +
@@ -9531,7 +9560,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "2 dic 2026 (1)";
+const VERSIONE = "3 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

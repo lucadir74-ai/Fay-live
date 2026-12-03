@@ -107,7 +107,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "29 nov 2026";
+const VERSIONE = "3 dic 2026";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -330,7 +330,7 @@ async function caricaData(giorno){
 
     $("corpo").innerHTML = blocchi.map(b=>`
       <section class="sede">
-        <h2>${pulito(b.sede)} <span>${b.righe.length} ${b.righe.length===1?"rullo":"rulli"}</span></h2>
+        <h2>${pulito(b.sede)} <span>${(n=>n+" "+(n===1?"rullo":"rulli"))(b.righe.filter(r=>r.lettera!=="+").length)}</span></h2>
         ${b.righe.length ? riquadroTotali(b.righe) + riquadroConti(b.conti) : '<p class="avviso">Nessun rullo in questa giornata.</p>'}
         ${b.righe.length ? `<details><summary>Rullo per rullo</summary>${carteRulli(b.righe)}</details>` : ""}
       </section>`).join("");
@@ -381,7 +381,28 @@ async function datiGiornata(sv){
     if(r) r.fuori += (a.quante||0);
   });
 
-  return Object.values(perRullo).sort((a,b)=>a.lettera.localeCompare(b.lettera));
+  const out = Object.values(perRullo).sort((a,b)=>a.lettera.localeCompare(b.lettera));
+
+  /* 3 dic: foto di ALTRE giornate della stessa sede stampate in questo giorno. L'incasso è
+     di questo giorno, quindi si sommano qui (riga «Foto di altri giorni»), come nel report
+     del PC. Nel report della giornata delle foto sono tolte (colonna «Altri giorni»). */
+  const sedeId = sv.sede_id || (sede && sede.id);
+  if(sedeId){
+    const {data:altriSv} = await sb.from("servizi").select("id").eq("sede_id", sedeId);
+    const ids2 = (altriSv||[]).map(x=>x.id).filter(id=>String(id)!==String(sv.id));
+    if(ids2.length){
+      const {data:loro} = await sb.from("attivita")
+        .select("quante,dettaglio").in("servizio_id", ids2).eq("azione","~stampa");
+      let n = 0;
+      (loro||[]).forEach(a=>{
+        const m = /giorno=(\d{4}-\d{2}-\d{2})/.exec(a.dettaglio||"");
+        if(m && m[1] === sv.data_servizio) n += (a.quante||0);
+      });
+      if(n) out.push({lettera:"+", desc:"Foto di altri giorni", foto:0, stampe:n, esportate:0,
+                      omaggi:0, scarti:0, file:0, fuori:0});
+    }
+  }
+  return out;
 }
 
 async function carica(sid){
