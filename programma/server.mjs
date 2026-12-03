@@ -820,19 +820,31 @@ function discoLiberoGB() {
   return disco.gb;
 }
 const AVVISO_DISCO = `<script>(function(){
-  var b=null, AVVISO=${DISCO_AVVISO_GB}, ROSSO=${DISCO_ROSSO_GB};
+  /* (3 dic) L'avviso si può chiudere con la ×: resta chiuso finché la pagina è aperta e
+     ricompare al nuovo avvio (o ricaricando la pagina). Se però lo spazio scende sotto la
+     soglia ROSSA dopo che era stato chiuso l'avviso arancione, ricompare comunque. */
+  var b=null, t=null, chiusoLivello=null, AVVISO=${DISCO_AVVISO_GB}, ROSSO=${DISCO_ROSSO_GB};
+  function togli(){ if(b){ b.remove(); b=null; t=null; } }
   async function giro(){
     try{
       var r=await fetch("/stato?nc="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
       var g=(await r.json()).discoLiberoGB;
-      if(typeof g!=="number" || g>=AVVISO){ if(b){ b.remove(); b=null; } return; }
+      if(typeof g!=="number" || g>=AVVISO){ togli(); chiusoLivello=null; return; }
+      var livello = g<ROSSO ? "rosso" : "avviso";
+      if(chiusoLivello==="rosso" || chiusoLivello===livello){ togli(); return; }
       if(!b){ b=document.createElement("div");
-        b.style.cssText="position:fixed;right:12px;bottom:48px;z-index:99999;max-width:420px;padding:9px 14px;border-radius:8px;font:700 13px system-ui,sans-serif;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)";
+        b.style.cssText="position:fixed;right:12px;bottom:48px;z-index:99999;max-width:440px;padding:9px 38px 9px 14px;border-radius:8px;font:700 13px system-ui,sans-serif;color:#fff;box-shadow:0 2px 10px rgba(0,0,0,.4)";
+        t=document.createElement("span"); b.appendChild(t);
+        var x=document.createElement("button"); x.type="button"; x.title="Chiudi"; x.textContent="\u00D7";
+        x.style.cssText="position:absolute;top:50%;right:6px;transform:translateY(-50%);width:26px;height:26px;border:0;border-radius:6px;background:rgba(255,255,255,.22);color:#fff;font:700 18px/26px system-ui,sans-serif;cursor:pointer;padding:0";
+        x.addEventListener("click", function(){ chiusoLivello = b && b.dataset.livello || "avviso"; togli(); });
+        b.appendChild(x);
         document.body.appendChild(b); }
-      b.style.background = g<ROSSO ? "#c62828" : "#c56a00";
-      b.textContent = g<ROSSO
-        ? "\\u26D4 Disco del PC centrale quasi pieno: restano "+g+" GB. Avvisa subito chi segue Fay Live prima di importare altre schede."
-        : "\\u26A0 Disco del PC centrale: restano "+g+" GB. Vanno spostate le giornate vecchie.";
+      b.dataset.livello = livello;
+      b.style.background = livello==="rosso" ? "#c62828" : "#c56a00";
+      t.textContent = livello==="rosso"
+        ? "\u26D4 Disco del PC centrale quasi pieno: restano "+g+" GB. Avvisa subito chi segue Fay Live prima di importare altre schede."
+        : "\u26A0 Disco del PC centrale: restano "+g+" GB. Vanno spostate le giornate vecchie.";
     }catch(_){}
   }
   addEventListener("load", function(){ giro(); setInterval(giro, 60000); });
