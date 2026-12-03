@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 3 dic 2026 (2) – da provare
+
+- **Impostazioni della sede aggiornate da sole su tutti i PC**: se si cambia la riga dello slideshow (o secondi per scatto, cornice, conti…) su un PC, gli altri PC con la stessa sede aperta la prendono entro circa 20 secondi, senza riaprire la sede (avviso «Impostazioni della sede aggiornate da un altro PC»). Se su quel PC è aperto il pannello Impostazioni, aspetta che venga chiuso. Nessun file di `programma` toccato.
+
 ### 3 dic 2026 (1) – da provare
 
 - **Stampe di foto di altri giorni contano nell'incasso di oggi**: se oggi si apre una giornata passata della stessa sede e si stampa una foto, quei fogli ora entrano nelle stampe, nelle vendute e nell'incasso di OGGI (riga «Foto di altri giorni» nel Report giornata, nel PDF, nel CSV, su WhatsApp e nel report degli organizzatori). Nel report della giornata delle foto restano tolti (colonna «Altri giorni»), come prima. Funziona anche senza internet con il PC centrale. Nessun file di `programma` toccato.

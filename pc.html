@@ -1704,6 +1704,9 @@ async function salvaImpostazioni(){
 async function caricaImpostazioni(sid){
   if(sid === undefined) sid = cloud.sede ? cloud.sede.id : null;
   let dati = null;
+  // impronta presa PRIMA di leggere: un cambio arrivato nel mezzo lo ritrova il controllo ogni 20 s
+  let firma = null;
+  if(sb && sid){ try{ firma = await firmaImpostazioniSede(); }catch(_){} }
   if(sb && sid){
     try{
       const dl = await sb.storage.from("anteprime").download("impostazioni/" + sid + ".json");
@@ -1714,6 +1717,7 @@ async function caricaImpostazioni(sid){
     try{ const raw = localStorage.getItem("faylive_imp_" + (sid || "nosede")); if(raw) dati = JSON.parse(raw); }catch(_){}
   }
   if((cloud.sede ? cloud.sede.id : null) !== sid) return;    // sede cambiata intanto: non sono sue
+  if(firma !== null) firmaImpostazioni = firma;
   if(!dati) return;
   state.event = Object.assign({}, state.event || {}, dati);
   /* Il caricamento automatico degli originali segue la SEDE, non la singola postazione.
@@ -1803,6 +1807,50 @@ async function controllaMascherineNuove(){
   finally{ controlloMaschere = false; }
 }
 setInterval(controllaMascherineNuove, 20000);
+
+/* IMPOSTAZIONI CAMBIATE ALTROVE (3 dic): la riga dello slideshow, i secondi per scatto ecc.
+   seguono la sede, ma prima arrivavano agli altri PC solo riaprendo la sede o ricaricando.
+   Come per le mascherine, ogni 20 s si guarda l'"impronta" del file della sede; se è cambiata
+   e il contenuto è davvero diverso da quello in uso, si ricarica. Con il pannello Impostazioni
+   aperto su questo PC si aspetta: non si cambia sotto le mani di chi sta scrivendo. */
+var firmaImpostazioni = null;    // impronta del file impostazioni della sede, come l'ha visto questo PC
+var controlloImp = false;
+async function firmaImpostazioniSede(){
+  if(!sb || !cloud.sede) return null;
+  const sid = String(cloud.sede.id);
+  const r = await conTempo(sb.storage.from("anteprime").list("impostazioni", {limit:1000, search:sid}), 8000);
+  if(!r || r.error || !Array.isArray(r.data)) return null;       // linea giù: non si sa
+  const x = r.data.find(v=>v && v.name === sid + ".json");
+  return x ? ((x.updated_at||"") + "|" + ((x.metadata && x.metadata.size)||"")) : "";
+}
+function impostazioniInUso(ev){
+  const dati = {};
+  for(const k of IMPOSTAZIONI_SALVATE) if(ev && ev[k] !== undefined) dati[k] = ev[k];
+  return JSON.stringify(dati);
+}
+async function controllaImpostazioniNuove(){
+  if(controlloImp || !sb || !cloud.sede || firmaImpostazioni === null) return;
+  if($("eventPanel") && $("eventPanel").classList.contains("open")) return;
+  controlloImp = true;
+  try{
+    const sid = cloud.sede.id;
+    const f = await firmaImpostazioniSede();
+    if(f === null || !f || !cloud.sede || cloud.sede.id !== sid || f === firmaImpostazioni) return;
+    let dati = null;
+    try{
+      const dl = await conTempo(sb.storage.from("anteprime").download("impostazioni/" + sid + ".json"), 8000);
+      if(dl && !dl.error && dl.data) dati = JSON.parse(await dl.data.text());
+    }catch(_){}
+    if(!dati || !cloud.sede || cloud.sede.id !== sid) return;
+    firmaImpostazioni = f;
+    if(impostazioniInUso(dati) === impostazioniInUso(state.event)) return;   // è il salvataggio fatto da qui
+    if($("eventPanel") && $("eventPanel").classList.contains("open")) return;
+    await caricaImpostazioni(sid);
+    toast("Impostazioni della sede aggiornate da un altro PC", 6000);
+  }catch(err){ console.warn("controllo impostazioni", err); }
+  finally{ controlloImp = false; }
+}
+setInterval(controllaImpostazioniNuove, 20000);
 
 // anteprime nel pannello: foto finta + bordo bianco (se acceso) + mascherina della sede, come in stampa
 function renderOverlayPreview(){
@@ -9560,7 +9608,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "3 dic 2026 (1)";
+const VERSIONE = "3 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
