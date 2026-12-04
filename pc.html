@@ -39,6 +39,10 @@
   header h1{font-size:16px;font-weight:700;letter-spacing:.3px}
   header h1 span{color:var(--accent)}
   #eventInfo{color:var(--muted);font-size:13px}
+  /* Impostazioni: solo l'ingranaggio, accanto alla scelta della sede */
+  #btnEvent.ingranaggio{padding:6px 10px;font-size:18px;line-height:1}
+  /* il menù Altro si apre sotto il suo tasto (la posizione la mette il clic) */
+  #toolsMenu.sottoTasto{right:auto}
   #searchBox{width:180px;font-family:var(--mono);text-transform:uppercase;transition:width .18s}
   /* con più codici insieme 180px non bastano a rileggere quello che si è scritto */
   #searchBox.multi{width:420px;border-color:var(--accent)}
@@ -397,16 +401,22 @@
   <header>
     <h1>Fay <span>Live</span></h1>
     <select id="sedeSelect" title="Sede di lavoro"><option value="">Sede…</option></select>
+    <button id="btnEvent" class="ingranaggio" title="Impostazioni della sede (mascherine, slideshow, cornice…)" aria-label="Impostazioni">⚙</button>
     <select id="giornoSelect" title="Giornata" hidden></select>
     <span id="eventInfo"></span>
-    <button id="btnEvent">Impostazioni…</button>
+    <button id="btnImport" class="primary">Importa cartella</button>
+    <button id="btnSlidePrev" title="Slideshow: schermata precedente (poi riparte da solo)" hidden>◀</button>
+    <button id="btnMonitor" class="primary">Avvia slideshow</button>
+    <button id="btnSlideNext" title="Slideshow: schermata successiva (poi riparte da solo)" hidden>▶</button>
+    <button id="btnMonClose" title="Chiude il monitor cliente" hidden>✕</button>
+    <input type="text" id="searchBox" placeholder="Cerca codice  ( / )" title="Un codice apre la foto. Più codici insieme (anche separati da spazio o virgola) si selezionano: invio apre la vista insieme.">
+    <span id="searchHint" hidden></span>
     <button id="btnPrintQueue">Da stampare <span id="pqBadge" class="pqbadge">0</span></button>
     <button id="btnMail">Da inviare <span id="mailBadge" class="pqbadge">0</span></button>
-    <button id="btnVetrine" title="Gallerie mandate ai clienti che non erano in postazione">Vetrine <span id="vetBadge" class="pqbadge">0</span></button>
+    <button id="btnStats">Report giornata</button>
     <button id="btnTools" title="Impostazioni e manutenzione">Altro ▾</button>
-    <button id="btnImport" class="primary">Importa cartella</button>
     <div id="toolsMenu" hidden>
-      <button id="btnStats">Report giornata</button>
+      <button id="btnVetrine" title="Gallerie mandate ai clienti che non erano in postazione">Vetrine <span id="vetBadge" class="pqbadge">0</span></button>
       <button id="btnReport">Report attività</button>
       <button id="btnSpazio" title="Quanto spazio occupano le foto sul cloud e quanto ne resta">Spazio sul cloud…</button>
       <button id="btnInvii" title="Giorno per giorno: a chi sono state inviate le foto, quali codici e se l'invio è riuscito">Registro invii</button>
@@ -440,12 +450,6 @@
     <input type="file" id="restoreInput" webkitdirectory multiple hidden>
     <div class="spacer"></div>
     <button id="btnSelAll" title="Seleziona tutte le foto che vedi — rullo attivo e ricerca compresi (Ctrl+A)">Seleziona tutte</button>
-    <input type="text" id="searchBox" placeholder="Cerca codice  ( / )" title="Un codice apre la foto. Più codici insieme (anche separati da spazio o virgola) si selezionano: invio apre la vista insieme.">
-    <span id="searchHint" hidden></span>
-    <button id="btnSlidePrev" title="Slideshow: schermata precedente (poi riparte da solo)" hidden>◀</button>
-    <button id="btnMonitor" class="primary">Avvia slideshow</button>
-    <button id="btnSlideNext" title="Slideshow: schermata successiva (poi riparte da solo)" hidden>▶</button>
-    <button id="btnMonClose" title="Chiude il monitor cliente" hidden>✕</button>
   </header>
 
   <div id="letterBar" hidden>
@@ -464,7 +468,7 @@
     <div id="gridWrap"><div id="gridSpacer"></div></div>
 
     <div id="empty">
-      <div>Importa la cartella della SD: i codici vengono assegnati in automatico. Mascherina e slideshow si regolano da "Impostazioni…".</div>
+      <div>Importa la cartella della SD: i codici vengono assegnati in automatico. Mascherina e slideshow si regolano dall'ingranaggio ⚙ accanto alla sede.</div>
       <div id="shortcuts">
         <span><kbd>clic</kbd></span><span>seleziona / deseleziona</span>
         <span><kbd>doppio clic</kbd></span><span>ingrandisce la foto (anche clic destro)</span>
@@ -1558,7 +1562,7 @@ function staccaCorniceSede(){
 function stessaSedeDelPannello(){
   const ora = cloud.sede ? cloud.sede.id : null;
   if(ora === pannelloDiSede) return true;
-  alert("SEDE CAMBIATA\n\nLe Impostazioni erano aperte per un'altra sede: niente è stato salvato.\nRiapri «Impostazioni…» con la sede giusta.");
+  alert("SEDE CAMBIATA\n\nLe Impostazioni erano aperte per un'altra sede: niente è stato salvato.\nRiapri le Impostazioni (ingranaggio ⚙ accanto alla sede) con la sede giusta.");
   $("eventPanel").classList.remove("open");
   return false;
 }
@@ -9608,7 +9612,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "3 dic 2026 (2)";
+const VERSIONE = "4 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
@@ -11158,7 +11162,17 @@ $("btnResetRitocchi").onclick = ()=>{
   paintVisible();
   toast(mod.length + " foto ripristinate");
 };
-$("btnTools").onclick = e=>{ e.stopPropagation(); $("toolsMenu").hidden = !$("toolsMenu").hidden; };
+$("btnTools").onclick = e=>{
+  e.stopPropagation();
+  const m = $("toolsMenu"), b = $("btnTools");
+  m.hidden = !m.hidden;
+  if(!m.hidden){
+    // sotto il tasto Altro, senza uscire dallo schermo a destra
+    const largo = m.offsetWidth, max = b.parentElement.clientWidth - largo - 16;
+    m.classList.add("sottoTasto");
+    m.style.left = Math.max(16, Math.min(b.offsetLeft, max)) + "px";
+  }
+};
 $("toolsMenu").onclick = ()=>{ $("toolsMenu").hidden = true; };   // scelta fatta: si richiude
 document.addEventListener("click", e=>{
   if(!e.target.closest("#btnTools,#toolsMenu")) $("toolsMenu").hidden = true;

@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 4 dic 2026 (1) – da provare
+
+- **Menù in alto riordinato**: Sede, ingranaggio ⚙ (al posto del tasto «Impostazioni…»), Importa cartella (gialla), ◀ Avvia slideshow ▶, Cerca codice, Da stampare, Da inviare, Report giornata (ora fuori da Altro), Altro ▾. «Vetrine» è passato dentro Altro (in cima). Il menù Altro si apre sotto il suo tasto. Nessun file di `programma` toccato.
+
 ### 3 dic 2026 – programma n.2 – da provare
 - **Stampante:** all'avvio è accettata come predefinita anche una Mitsubishi (CP-D70/D80/D90, CP-K60, CP-M1...), non solo la DNP: niente più avviso giallo «Apro Fay Live lo stesso?». Anche «Prepara questo PC» la mette come predefinita.
 
