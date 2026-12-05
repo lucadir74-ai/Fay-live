@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 5 dic 2026 (1) – da provare
+
+- **Scheda non formattata usata da un'altra macchina: le foto nuove non entravano più.** Se «Importa cartella» si ricordava una sottocartella della macchina (es. `100NIKON`) invece della scheda intera, leggeva solo quella: le foto erano tutte già importate, il programma si fermava con «hanno già l'originale in archivio» e la cartella nuova (es. `101NIKON`) non veniva mai letta. Ora una sottocartella della macchina non si ricorda più (si ricorda solo la scheda intera o DCIM), quella ricordata dalle versioni vecchie si dimentica da sola, e se non c'è niente di nuovo il programma lo dice in una finestra spiegando di scegliere la scheda intera. Con la scheda intera o DCIM le foto nuove venivano già importate e le vecchie saltate (provato in simulazione). Nessun file di `programma` toccato.
+
 ### 4 dic 2026 (1) – da provare
 
 - **Menù in alto riordinato**: Sede, ingranaggio ⚙ (al posto del tasto «Impostazioni…»), Importa cartella (gialla), ◀ Avvia slideshow ▶, Cerca codice, Da stampare, Da inviare, Report giornata (ora fuori da Altro), Altro ▾. «Vetrine» è passato dentro Altro (in cima). Il menù Altro si apre sotto il suo tasto. Nessun file di `programma` toccato.

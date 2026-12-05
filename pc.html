@@ -1938,6 +1938,12 @@ async function leggiCartellaFoto(dir){
    Se la scheda non c'è (tolta, o lettore in un'altra porta) si apre la finestra come prima.
    Per scegliere un'altra cartella: Altro → "Cambia cartella della scheda…". */
 const SCHEDA_KEY = "faylive_cartella_scheda";
+/* (5 dic) Una SOTTOCARTELLA della macchina (100NIKON, 101CANON, 100MSDCF…) NON si ricorda più.
+   Caso vero: scheda non formattata e usata da un'altra macchina → sulla scheda ci sono DUE
+   cartelle, quella vecchia (già importata) e quella nuova. Con la cartella vecchia ricordata
+   «Importa cartella» leggeva solo quella, diceva "hanno già l'originale in archivio" e le foto
+   nuove, nell'altra cartella, non venivano mai lette. Si ricorda solo la scheda intera o DCIM. */
+const cartellaDellaMacchina = d => !!d && /^\d{3}[A-Z0-9_]{5}$/i.test(d.name);
 async function permessoScheda(){
   // va chiesto SUBITO al clic: Chrome lo permette solo a ridosso di un gesto dell'utente
   let h = null;
@@ -2040,7 +2046,10 @@ async function importaCartellaClic(){
     try{ await idb.del(SCHEDA_KEY); }catch(_){}
   };
   let dir = null, trovate = null;
-  if(salvata){
+  if(salvata && cartellaDellaMacchina(salvata)){
+    await dimenticaScheda("è una sottocartella della macchina (" + salvata.name + ")");
+    toast("Scegli la scheda intera (o DCIM), non la cartella «" + salvata.name + "»: così si leggono tutte le cartelle della scheda", 9000);
+  }else if(salvata){
     const c = await Promise.race([schedaInserita(salvata), new Promise(r=>setTimeout(()=>r("tempo"), 5000))]);
     if(c === true){
       toast("Leggo la scheda («" + salvata.name + "»)…");
@@ -2067,11 +2076,14 @@ async function importaCartellaClic(){
     dir = await scegliCartellaScheda();
     if(!dir){ tracciaImport("scelta cartella annullata"); return; }    // annullato
     if(!(await cartelleCompatibili(dir))){ tracciaImport("fermo: cartella e archivio si sovrappongono"); return; }
-    try{ await idb.set(SCHEDA_KEY, dir); }catch(_){}                   // la prossima volta va da sola
-    // una sottocartella della macchina (es. 100CANON) cambia nome fra una scheda e l'altra
-    if(/^\d{3}[A-Z0-9_]{5}$/i.test(dir.name))
-      toast("Ricordo la cartella «" + dir.name + "». Meglio scegliere la scheda intera o DCIM: Altro → Cambia cartella della scheda", 9000);
-    else toast("D'ora in poi «Importa cartella» legge da sola «" + dir.name + "»", 6000);
+    // una sottocartella della macchina (es. 100CANON) NON si ricorda: vedi cartellaDellaMacchina
+    if(cartellaDellaMacchina(dir)){
+      try{ await idb.del(SCHEDA_KEY); }catch(_){}
+      toast("Importo solo la cartella «" + dir.name + "». La prossima volta scegli la scheda intera (o DCIM): si leggono tutte le cartelle e non serve sceglierla ogni volta", 10000);
+    }else{
+      try{ await idb.set(SCHEDA_KEY, dir); }catch(_){}                 // la prossima volta va da sola
+      toast("D'ora in poi «Importa cartella» legge da sola «" + dir.name + "»", 6000);
+    }
   }
   tracciaImport("cartella:", dir.name);
   /* Teniamo da parte la cartella da cui stiamo importando: a import finito serve per
@@ -2534,7 +2546,13 @@ async function importaFiles(files){
         toast(`Riprendo: ${daRiagganciare.length} foto erano senza originale, le recupero`, 5000);
       else if(saltate && !files.length){
         tracciaImport("fermo: foto già importate", saltate);
-        toast(`Le ${saltate} foto del rullo ${L} hanno già l'originale in archivio: non c'è niente da riprendere`, 9000);
+        /* Se le foto nuove stanno in un'altra cartella della scheda che qui non è stata letta,
+           la cartella ricordata si dimentica: al prossimo «Importa cartella» si sceglie di nuovo. */
+        const da = state.importSrc ? state.importSrc.name : "";
+        if(da){ try{ await idb.del(SCHEDA_KEY); }catch(_){} }
+        alert(`Nessuna foto nuova: le ${saltate} foto lette${da ? " da «" + da + "»" : ""} sono già nel rullo ${L} con l'originale in archivio.\n\n`
+            + `Se sulla scheda ci sono foto nuove (per esempio di un'altra macchina, in un'altra cartella), `
+            + `premi di nuovo «Importa cartella» e scegli la scheda INTERA (o la cartella DCIM).`);
         return;
       }
     }
@@ -9612,7 +9630,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "4 dic 2026 (1)";
+const VERSIONE = "5 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
