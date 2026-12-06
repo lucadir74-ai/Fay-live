@@ -552,7 +552,15 @@ function Scelta-Ruolo {
   # (6 dic) Il motore del PC centrale (node) funziona solo da Windows 10 in su: sui portatili
   # vecchi (Windows 7/8) partiva, scriveva un avviso in inglese e si fermava subito. Li' il
   # tasto 1 ora spiega che quel PC puo' fare solo da postazione (che node non lo usa).
-  $vecchio = [Environment]::OSVersion.Version.Major -lt 10
+  # Doppio controllo: lo scenario peggiore e' un PC NUOVO scambiato per vecchio (per esempio con
+  # la "modalita' compatibilita'" di Windows, che fa credere di essere Windows 8): il centrale
+  # resterebbe bloccato. Quindi e' "vecchio" solo se lo dicono sia Windows sia il registro
+  # (CurrentMajorVersionNumber esiste solo da Windows 10 in su e la compatibilita' non lo cambia).
+  $vecchio = $false
+  try {
+    $reg = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentMajorVersionNumber
+    $vecchio = ([Environment]::OSVersion.Version.Major -lt 10) -and (-not $reg -or [int]$reg -lt 10)
+  } catch { $vecchio = $false }
   if ($vecchio) {
     Write-Host ""
     Write-Host "  (Questo PC ha un Windows vecchio: puo' fare solo da POSTAZIONE, tasto 2.)" -ForegroundColor Yellow

@@ -4,9 +4,9 @@
     "note":  "Sui PC con Windows 7/8 il tasto 1 spiega che possono fare solo da postazione (prima il centrale partiva e si fermava subito con un messaggio in inglese); questi PC ricevono gli aggiornamenti anche quando cambia il programma del centrale",
     "file":  {
                  "server.mjs":  "46e7d062987132324c1d8af425402d4ee9d5bd65d978e6fb0514790b7f189c67",
-                 "rete.ps1":  "7c249de8c3a28cbc65d3fbafed1fa9d73c8c2143cb31186fb855dd094125c305",
+                 "rete.ps1":  "58e6b3d2d4cfe0982d8efcecbdb8ad7e36aa333fbd12ccadf65d4066a6d630d0",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
-                 "aggiorna.ps1":  "8a7bfae147baf84c8a614d8b99a898106cc132bdeab6ed54c2762e82abd75451",
+                 "aggiorna.ps1":  "431a6e77effaa7c75916eff6a78d0cdff76c582ba9c560f72b45644d87de72fb",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
                  "_motore.bat":  "71d3df2c77e5de3a68ee7faeb271c191b92790298600ab76173ee852400c72b3",
                  "Cloud.bat":  "1c5cef6b6009c2c290390ccc4277107d979f38c0f0d63744572902970de3cca0",

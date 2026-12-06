@@ -63,7 +63,13 @@ function Controlla-File($f) {
     # (6 dic) su Windows 7/8 node non parte affatto (serve Windows 10): il controllo fallirebbe
     # sempre e la postazione non riceverebbe piu' nessun aggiornamento. Li' il programma del
     # centrale non gira comunque, quindi si salta il controllo (l'impronta e' gia' verificata).
-    if ($node -and [Environment]::OSVersion.Version.Major -ge 10) {
+    # (stesso doppio controllo di rete.ps1: si salta solo se lo dicono sia Windows sia il registro)
+    $vecchio = $false
+    try {
+      $reg = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).CurrentMajorVersionNumber
+      $vecchio = ([Environment]::OSVersion.Version.Major -lt 10) -and (-not $reg -or [int]$reg -lt 10)
+    } catch { $vecchio = $false }
+    if ($node -and -not $vecchio) {
       $vecchia = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
       $out = & $node --check $f 2>&1; $codice = $LASTEXITCODE
       $ErrorActionPreference = $vecchia
