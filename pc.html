@@ -1946,7 +1946,23 @@ const SCHEDA_KEY = "faylive_cartella_scheda";
    cartelle, quella vecchia (già importata) e quella nuova. Con la cartella vecchia ricordata
    «Importa cartella» leggeva solo quella, diceva "hanno già l'originale in archivio" e le foto
    nuove, nell'altra cartella, non venivano mai lette. Si ricorda solo la scheda intera o DCIM. */
+/* (6 dic) Al Christmas però gli operatori scelgono proprio 100NIKON & co.: con la regola
+   del 5 dic «Importa cartella» chiedeva la cartella a OGNI rullo. Ora la sottocartella si
+   ricorda di nuovo; si dimentica solo se TUTTE le sue foto sono già importate oggi e complete
+   (= è la cartella vecchia, le foto nuove stanno altrove): vedi giaTutteImportateOggi. */
 const cartellaDellaMacchina = d => !!d && /^\d{3}[A-Z0-9_]{5}$/i.test(d.name);
+function giaTutteImportateOggi(files){
+  if(!files || !files.length) return false;
+  const srvOra = cloud.servizio ? String(cloud.servizio.id) : "";
+  if(!srvOra) return false;
+  const complete = new Set(), mezze = new Set();
+  state.photos.forEach(p=>{
+    if(!p.sig || String(p.srvId||"") !== srvOra) return;
+    if(p.arch || p.origUploaded || p.origReadyCloud) complete.add(p.sig); else mezze.add(p.sig);
+  });
+  // una foto rimasta senza originale serve alla ripresa dell'import: allora non si scarta
+  return files.every(f=>{ const s = `${f.name}|${f.size}|${f.lastModified}`; return complete.has(s) && !mezze.has(s); });
+}
 async function permessoScheda(){
   // va chiesto SUBITO al clic: Chrome lo permette solo a ridosso di un gesto dell'utente
   let h = null;
@@ -2049,10 +2065,7 @@ async function importaCartellaClic(){
     try{ await idb.del(SCHEDA_KEY); }catch(_){}
   };
   let dir = null, trovate = null;
-  if(salvata && cartellaDellaMacchina(salvata)){
-    await dimenticaScheda("è una sottocartella della macchina (" + salvata.name + ")");
-    toast("Scegli la scheda intera (o DCIM), non la cartella «" + salvata.name + "»: così si leggono tutte le cartelle della scheda", 9000);
-  }else if(salvata){
+  if(salvata){
     const c = await Promise.race([schedaInserita(salvata), new Promise(r=>setTimeout(()=>r("tempo"), 5000))]);
     if(c === true){
       toast("Leggo la scheda («" + salvata.name + "»)…");
@@ -2068,6 +2081,12 @@ async function importaCartellaClic(){
       }else if(!(await cartelleCompatibili(salvata, true))){
         await dimenticaScheda("si sovrappone all'archivio");
         toast("La cartella «" + salvata.name + "» è quella dell'archivio: scegli la cartella della scheda", 8000);
+      }else if(cartellaDellaMacchina(salvata) && giaTutteImportateOggi(lette)){
+        /* (6 dic) caso del 5 dic: sottocartella vecchia ricordata, foto nuove in un'altra
+           cartella della scheda. Se TUTTE le foto lette sono già importate oggi, complete,
+           non c'è niente da prendere qui: si dimentica e si sceglie di nuovo. */
+        await dimenticaScheda("sottocartella già tutta importata (" + salvata.name + ")");
+        toast("Le foto di «" + salvata.name + "» sono già tutte importate: scegli la scheda INTERA (o DCIM)", 9000);
       }else{ dir = salvata; trovate = lette; }
     }else{
       tracciaImport("scheda ricordata non trovata:", c === "tempo" ? "non risponde" : "non inserita");
@@ -2079,14 +2098,9 @@ async function importaCartellaClic(){
     dir = await scegliCartellaScheda();
     if(!dir){ tracciaImport("scelta cartella annullata"); return; }    // annullato
     if(!(await cartelleCompatibili(dir))){ tracciaImport("fermo: cartella e archivio si sovrappongono"); return; }
-    // una sottocartella della macchina (es. 100CANON) NON si ricorda: vedi cartellaDellaMacchina
-    if(cartellaDellaMacchina(dir)){
-      try{ await idb.del(SCHEDA_KEY); }catch(_){}
-      toast("Importo solo la cartella «" + dir.name + "». La prossima volta scegli la scheda intera (o DCIM): si leggono tutte le cartelle e non serve sceglierla ogni volta", 10000);
-    }else{
-      try{ await idb.set(SCHEDA_KEY, dir); }catch(_){}                 // la prossima volta va da sola
-      toast("D'ora in poi «Importa cartella» legge da sola «" + dir.name + "»", 6000);
-    }
+    // (6 dic) si ricorda SEMPRE, anche una sottocartella della macchina: vedi cartellaDellaMacchina
+    try{ await idb.set(SCHEDA_KEY, dir); }catch(_){}                   // la prossima volta va da sola
+    toast("D'ora in poi «Importa cartella» legge da sola «" + dir.name + "»", 6000);
   }
   tracciaImport("cartella:", dir.name);
   /* Teniamo da parte la cartella da cui stiamo importando: a import finito serve per
@@ -9640,7 +9654,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "6 dic 2026 (1)";
+const VERSIONE = "6 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

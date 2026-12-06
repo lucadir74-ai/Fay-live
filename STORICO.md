@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – pagina 6 dic (2) – da provare
+
+- **«Importa cartella» chiedeva la cartella a ogni rullo (Christmas):** dal 5 dic una sottocartella della macchina (100NIKON, 100MSDCF…) non veniva più ricordata, e gli operatori scelgono proprio quella. Ora si ricorda di nuovo; si dimentica (e si riapre la scelta) solo se TUTTE le foto lette sono già importate oggi e complete, cioè è la cartella vecchia e le foto nuove stanno altrove (il caso del 5 dic). Una foto rimasta senza originale non la fa scartare, così la ripresa di un import interrotto funziona come prima.
+- Prova: funzione e flusso simulati in node (3 rulli con schede diverse = 1 sola scelta; scheda vecchia già importata = scelta riaperta).
+
 ### 6 dic 2026 – programma n.4 (2026120604) – da provare
 
 - **Scheda da casa più completa (assistenza.html):** foto sul PC, ora dell'ultima attività e quante modifiche/foto nuove da quando è acceso (scritta gialla se nessuna).
