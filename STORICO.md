@@ -34,6 +34,14 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – programma n.6 (2026120606) + pagina 6 dic (5) – da provare
+
+- **«PC centrale FERMO» quando era solo LENTO (Christmas, 15:33 e 18:27):** la fascia rossa diceva «finestra nera chiusa: riapri Fay Live» anche con la finestra nera aperta. Gli operatori la chiudevano e riaprivano, interrompendo stampe e import, quando il rallentamento era già passato da solo. Ora la pagina distingue: se il programma non risponde in tempo → fascia arancione «PC centrale LENTO, ma è acceso: NON chiudere la finestra nera, aspetta»; se il programma è proprio spento (connessione rifiutata) → la fascia rossa di prima, «riapri Fay Live».
+- **Spia delle lentezze nel programma del centrale:** il guardiano dei blocchi scriveva solo i fermi di almeno 4 s di fila; al Christmas il programma restava occupato a tratti più corti e nel registro non c'era niente. Ora ogni episodio con almeno 1,5 s di fila (o 3 s in tutto) diventa una riga `[LENTO]`: quanto è durato, la CPU di tutto il PC e quella di Fay Live (se il PC è pieno e Fay Live no, il colpo è di un altro programma: antivirus, Windows Update…), i lavori e le richieste in corso o appena finite. La pagina /registro la spiega; la riga «ha visto PC centrale LENTO» delle pagine si aggancia a quella.
+- Pagina nuova con programma vecchio: funziona (il segno «lento» in più viene ignorato).
+- Prova nella copia di prova: programma fermato 12 s → fascia arancione LENTO e righe [BLOCCO], [PAGINA] «LENTO per 7 s», [LENTO]; programma spento → fascia rossa dopo ~6 s. Programma rallentato a tratti di 3,6 s per 20 s → [LENTO] 22 s, nessun [BLOCCO] (come al Christmas), pagina con la fascia arancione «pagina in attesa».
+- **Da fare a casa:** copiare `programma/server.mjs` anche in FayLive-Unico, altrimenti il prossimo `prepara-aggiornamento.ps1` lo riporterebbe indietro.
+
 ### 6 dic 2026 – pagina 6 dic (4) – da provare
 
 - **Stampava foto non selezionate (Christmas):** le caselle della griglia si riusano per posizione. Quando dal PC centrale arrivano le foto importate da un'altra postazione, non in ordine di codice, il rullo si riordina e nella stessa casella compare un'altra foto, ma il clic restava legato a quella di prima: si vedeva una foto, se ne selezionava un'altra (che non si vedeva spuntata) e in stampa usciva quella. Ora il clic usa sempre la foto che la casella mostra in quel momento; anche l'ancora del Maiusc+clic ricorda la foto e non la posizione.

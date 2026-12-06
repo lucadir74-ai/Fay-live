@@ -9679,7 +9679,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "6 dic 2026 (4)";
+const VERSIONE = "6 dic 2026 (5)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
@@ -9771,13 +9771,19 @@ try{
   box.hidden = false;
   let mancate = 0, giu = false, quantePrima = null, inCorso = false, inCoda = false;
   let problemaDa = 0, problemaCosa = "";   // per il registro del PC centrale: da quando e che tipo di problema
+  /* LENTO O CHIUSO? (6 dic) Al Christmas la fascia diceva "finestra nera chiusa" mentre la
+     finestra era aperta e il programma solo lento: gli operatori la chiudevano e riaprivano,
+     interrompendo stampe e import per niente. Se il programma è chiuso, Chrome se ne accorge
+     subito (connessione rifiutata); se è lento, la domanda scade dopo 2,5 s. */
+  let ultimoErrore = "", problemaLento = false;
   const ROSSO = ban.style.background || "#c62828";    // il colore normale della fascia (quella "in attesa" è arancione)
   const chiediStato = async (base)=>{
     const ac = new AbortController(); const t = setTimeout(()=>ac.abort(), 2500);
     try{
       const r = await fetch(base + "/stato?p=" + encodeURIComponent(nomePostazione()) + "&nc=" + Date.now(), {signal:ac.signal, cache:"no-store"});
-      return r.ok ? await r.json() : null;
-    }catch(_){ return null; }
+      if(!r.ok){ ultimoErrore = "lento"; return null; }   // risponde, ma male: è acceso
+      return await r.json();
+    }catch(err){ ultimoErrore = (err && err.name === "AbortError") ? "lento" : "chiuso"; return null; }
     finally{ clearTimeout(t); }
   };
   /* CODA PIENA O PROGRAMMA SPENTO? (29 nov) Chrome manda al massimo 6 richieste insieme allo
@@ -9819,7 +9825,7 @@ try{
         toast(inCoda && !giu ? "Pagina di nuovo in contatto col PC centrale"
               : sonoIlCentrale ? "PC centrale di nuovo attivo" : "Collegamento col PC centrale ripristinato", 5000);
         giu = false; inCoda = false;
-        if(problemaDa){ aRegistroCentrale({cosa: problemaCosa, da: problemaDa, a: Date.now()}); problemaDa = 0; }
+        if(problemaDa){ aRegistroCentrale({cosa: problemaCosa, lento: problemaLento || undefined, da: problemaDa, a: Date.now()}); problemaDa = 0; problemaLento = false; }
         try{ svuotaCoda(); pullNuoveFoto(); }catch(_){}
       }
       if(sonoIlCentrale){
@@ -9835,17 +9841,33 @@ try{
         lab.textContent = "Cavo OK — PC centrale collegato";
         box.title = "Il PC centrale risponde sul cavo di rete";
       }
+    }else if(sonoIlCentrale && giu && ultimoErrore === "chiuso" && problemaLento){
+      /* era lento ed è proprio sparito (chiuso o andato in errore): ora sì, va riaperto */
+      problemaLento = false;
+      mostraFermo();
     }else if(++mancate >= 2 && !giu){
-      giu = true; inCoda = false; ban.style.background = ROSSO;
+      giu = true; inCoda = false;
       if(!problemaDa) problemaDa = Date.now() - 6000;
       problemaCosa = sonoIlCentrale ? "fermo" : "cavo";
-      dot.style.background = "var(--danger)";
-      lab.textContent = sonoIlCentrale ? "PC centrale FERMO" : "CAVO STACCATO";
-      ban.textContent = sonoIlCentrale
-        ? "⛔ Il programma del PC centrale si è fermato (finestra nera chiusa): riapri «Fay Live» dall'icona e premi 1"
-        : "⛔ COLLEGAMENTO COL PC CENTRALE PERSO — controlla il cavo di rete: staccalo e riattaccalo bene, qui e sullo switch, e guarda che il PC centrale sia acceso";
-      ban.hidden = false;
+      if(sonoIlCentrale && ultimoErrore === "lento"){
+        problemaLento = true;
+        ban.style.background = "#b26a00";
+        dot.style.background = "#e0a000";
+        lab.textContent = "PC centrale LENTO";
+        ban.textContent = "⏳ Il PC centrale è LENTO, ma è acceso: NON chiudere la finestra nera, aspetta. " +
+          "Di solito torna da solo in meno di un minuto (questa fascia sparisce da sola).";
+        ban.hidden = false;
+      }else mostraFermo();
     }
+  }
+  function mostraFermo(){
+    ban.style.background = ROSSO;
+    dot.style.background = "var(--danger)";
+    lab.textContent = sonoIlCentrale ? "PC centrale FERMO" : "CAVO STACCATO";
+    ban.textContent = sonoIlCentrale
+      ? "⛔ Il programma del PC centrale non è acceso (finestra nera chiusa): riapri «Fay Live» dall'icona e premi 1"
+      : "⛔ COLLEGAMENTO COL PC CENTRALE PERSO — controlla il cavo di rete: staccalo e riattaccalo bene, qui e sullo switch, e guarda che il PC centrale sia acceso";
+    ban.hidden = false;
   }
   try{
     const w = new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0), 3000)"], {type:"text/javascript"})));

@@ -140,6 +140,50 @@ for (const [sig, motivo] of [["SIGHUP", "Finestra nera CHIUSA (con la X o chiude
     });
   }, 1000).unref();
 }
+/* SPIA DELLE LENTEZZE (6 dic). Al Christmas le pagine vedevano «PC centrale FERMO» per 20 s,
+   ma il guardiano qui sopra non scriveva niente: il programma non si fermava mai per 4 s di
+   fila, rispondeva solo LENTO (più di 2,5 s, il tempo che la pagina aspetta). Qui si guarda
+   ogni quarto di secondo: ogni volta che il programma resta occupato almeno 1 s si apre un
+   «episodio», che si chiude dopo 5 s tranquilli e finisce nel registro (riga [LENTO]) con:
+   quanto è durato, quanto è rimasto fermo in tutto e al massimo di fila, quanta CPU usava
+   tutto il PC e quanta Fay Live (se il PC era pieno ma Fay Live no, il colpevole è un altro
+   programma: antivirus, Windows Update…), e quali lavori e richieste erano in corso. */
+let lavoroSpia = (da) => [];       // riempita più sotto, quando esistono le cose da guardare
+{
+  const PASSO = 250, SOGLIA = 1000, QUIETE = 5000;
+  const tempiPC = () => { let occ = 0, tot = 0; for (const c of os.cpus()) { const x = c.times, t = x.user + x.nice + x.sys + x.idle + x.irq; tot += t; occ += t - x.idle; } return { occ, tot }; };
+  const fotografia = () => ({ t: Date.now(), io: process.cpuUsage(), pc: tempiPC() });
+  let ultimo = Date.now(), prima = fotografia(), ep = null, contaPassi = 0;
+  setInterval(() => {
+    const adesso = Date.now(), ritardo = adesso - ultimo - PASSO;
+    ultimo = adesso;
+    if (!registroAttivo) return;
+    if (ritardo >= SOGLIA) {
+      if (!ep) ep = { da: adesso - ritardo, inizio: prima, perso: 0, max: 0, volte: 0, cose: new Map() };
+      ep.perso += ritardo; ep.max = Math.max(ep.max, ritardo); ep.volte++; ep.ultimoLento = adesso;
+      try { for (const c of lavoroSpia(adesso - ritardo)) ep.cose.set(c, (ep.cose.get(c) || 0) + 1); } catch (_) {}
+      return;
+    }
+    if (ep && adesso - ep.ultimoLento >= QUIETE) {
+      const fine = fotografia(), e = ep; ep = null;
+      const ms = Math.max(1, fine.t - e.inizio.t), ncpu = Math.max(1, os.cpus().length);
+      const ioMs = ((fine.io.user - e.inizio.io.user) + (fine.io.system - e.inizio.io.system)) / 1000;
+      const dTot = fine.pc.tot - e.inizio.pc.tot;
+      const cpuPC = dTot > 0 ? Math.round(100 * (fine.pc.occ - e.inizio.pc.occ) / dTot) : null;
+      const cpuIo = Math.round(100 * ioMs / (ms * ncpu));
+      if (e.max < 1500 && e.perso < 3000) { prima = fine; return; }    // intoppi piccoli: niente riga
+      const a = e.ultimoLento, s = Math.round((a - e.da) / 1000);
+      const cose = [...e.cose].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([c]) => c);
+      evento("lento", `Programma LENTO per ${s} s (dalle ${oraDi(new Date(e.da))} alle ${oraDi(new Date(a))}): ` +
+        `occupato ${(e.perso / 1000).toFixed(1)} s in tutto, al massimo ${(e.max / 1000).toFixed(1)} s di fila` +
+        (cpuPC !== null ? ` · CPU del PC ${cpuPC}%, di cui Fay Live ${cpuIo}%` : "") +
+        ` · in corso: ${cose.length ? cose.join("; ") : "nessun lavoro di Fay Live"}`,
+        { da: e.da, a, secondi: s, persoMs: e.perso, maxMs: e.max, cpuPC, cpuFayLive: cpuIo, inCorso: cose, memoriaMB: Math.round(process.memoryUsage().rss / 1048576) });
+      prima = fine; return;
+    }
+    if (!ep && ++contaPassi % 4 === 0) prima = fotografia();          // base per la CPU, aggiornata ogni secondo
+  }, PASSO).unref();
+}
 
 /* ---------------- database ----------------
    Una tabella sola: (tabella, chiave, riga in JSON). Tutto viene anche tenuto in
@@ -1668,6 +1712,7 @@ const postazioniVive = () => [...postazioni].filter(([, p]) => p.viva && Date.no
    richieste sono in corso. */
 const LENTA_MS = Number(process.env.FAY_LENTA_MS || 15000);
 const inCorso = new Map();           // numero -> { metodo, percorso, chi, inizio, detta }
+const finiteDiRecente = [];          // per la spia delle lentezze: le ultime richieste chiuse
 let numeroRichiesta = 0;
 const chiRichiesta = ip => (!ip || ip === "127.0.0.1" || ip === "::1") ? "questo PC"
   : ((postazioni.get(ip) && postazioni.get(ip).nome) || "postazione") + " " + ip;
@@ -1678,6 +1723,8 @@ function seguiRichiesta(req, res, url, ip) {
   inCorso.set(n, r);
   res.on("close", () => {
     inCorso.delete(n);
+    if (Date.now() - r.inizio >= 800) finiteDiRecente.push({ fine: Date.now(), testo: `${r.metodo} ${r.percorso.slice(0, 60)} (${r.chi}, ${((Date.now() - r.inizio) / 1000).toFixed(1)} s)` });
+    if (finiteDiRecente.length > 40) finiteDiRecente.shift();
     if (r.detta) {
       const s = Math.round((Date.now() - r.inizio) / 1000);
       console.log(`  ${res.writableFinished ? "✓" : "✗"} ${oraBreve()} ${res.writableFinished ? "finita" : "INTERROTTA (chi l'aveva chiesta ha smesso di aspettare)"} dopo ${s} s: ${r.metodo} ${r.percorso}`);
@@ -1690,6 +1737,16 @@ setInterval(() => {
     console.log(`  ⏳ ${oraBreve()} richiesta lenta (${Math.round((Date.now() - r.inizio) / 1000)} s, ${inCorso.size} in corso): ${r.metodo} ${r.percorso} — da ${r.chi}`);
   }
 }, 2000).unref();
+lavoroSpia = (da) => {
+  const out = [];
+  // il lavoro che ha tenuto occupato il programma spesso è già finito quando la spia se ne accorge:
+  // si guardano anche le richieste chiuse durante l'intoppo
+  for (const f of finiteDiRecente) if (f.fine >= da - 300) out.push("finita: " + f.testo);
+  if (typeof riordinoInCorso !== "undefined" && riordinoInCorso) out.push("riordino dell'archivio");
+  if (typeof specchioInCorso !== "undefined" && specchioInCorso) out.push("invio del report al cloud");
+  for (const r of inCorso.values()) out.push(`${r.metodo} ${r.percorso.slice(0, 60)} (${r.chi})`);
+  return out;
+};
 const richiesteInCorso = () => ({ n: inCorso.size,
   lente: [...inCorso.values()].filter(r => Date.now() - r.inizio > LENTA_MS)
           .map(r => ({ metodo: r.metodo, percorso: r.percorso, chi: r.chi, secondi: Math.round((Date.now() - r.inizio) / 1000) })) });
@@ -1787,6 +1844,13 @@ function spiega(e, tutti) {
       perche: "Il programma è rimasto fermo a lungo con il PC acceso. Il motivo più comune: qualcuno ha CLICCATO DENTRO la finestra nera (Windows mette in pausa il programma finché non si preme Esc). Altrimenti il PC era sovraccarico.",
       fare: "Non cliccare dentro la finestra nera; se è evidenziato del testo, premere Esc. Dalla versione del 1 dic il clic non dovrebbe più bloccarla." };
   }
+  if (e.tipo === "lento") {
+    const altri = e.cpuPC != null && e.cpuPC >= 80 && (e.cpuFayLive || 0) < e.cpuPC / 2;
+    return { grave: e.secondi >= 10, titolo: e.testo,
+      perche: altri ? "Il PC centrale era quasi tutto occupato da ALTRI programmi (Fay Live ne usava poco): antivirus che controlla le foto, aggiornamenti di Windows, Chrome con tante finestre."
+                    : "Il programma del PC centrale era impegnato: le righe «in corso» dicono con cosa. Le pagine in quel momento vedono «PC centrale LENTO».",
+      fare: "NON chiudere la finestra nera: torna da sola. Se capita spesso, mandare questa pagina all'assistenza." };
+  }
   if (e.tipo === "errore") return { grave: true, titolo: e.testo, perche: "Errore nel programma del PC centrale (il programma è andato avanti).",
     fare: "Mandare questa pagina all'assistenza (tasto in alto).", dettaglio: e.dettaglio };
   if (e.tipo === "pagina") {
@@ -1795,15 +1859,15 @@ function spiega(e, tutti) {
       perche: "Un errore dentro Fay Live su quel PC (versione " + (e.versione || "?") + ").", fare: "Se si ripete, mandare questa pagina all'assistenza.", dettaglio: e.dettaglio };
     const da = e.da || e.t, a = e.a || e.t, s = Math.round((a - da) / 1000);
     // cosa faceva il programma in quel momento (con 15 s di margine per i ritardi della spia)
-    const bloccato = tutti.find(x => x.tipo === "blocco" && x.da <= a + 15000 && x.a >= da - 15000);
+    const bloccato = tutti.find(x => (x.tipo === "blocco" || x.tipo === "lento") && x.da <= a + 15000 && x.a >= da - 15000);
     const riaperto = tutti.find(x => x.tipo === "avvio" && x.t >= da - 3000 && x.t <= a + 15000);
     const chiuso = tutti.find(x => (x.tipo === "chiuso" && x.t >= da - 15000 && x.t <= a) ||
                                    (x.tipo === "spento" && x.ultimo && x.ultimo <= a && x.t >= da));
     const titolo = (e.cosa === "cavo" ? `${chi} ha perso il collegamento col PC centrale` :
                     e.cosa === "coda" ? `${chi}: "PC centrale acceso — pagina in attesa"` :
-                    `${chi} ha visto "PC centrale FERMO"`) + ` per ${s} s (dalle ${oraDi(new Date(da))})`;
-    if (bloccato) return { grave: true, titolo, perche: "In quel momento il programma del PC centrale era bloccato: " + bloccato.testo.toLowerCase() + ".",
-      fare: "Vedi la riga «Programma bloccato» con lo stesso orario: lì c'è cosa fare." };
+                    `${chi} ha visto "PC centrale ${e.lento ? "LENTO" : "FERMO"}"`) + ` per ${s} s (dalle ${oraDi(new Date(da))})`;
+    if (bloccato) return { grave: true, titolo, perche: "In quel momento il programma del PC centrale era " + (bloccato.tipo === "lento" ? "lento" : "bloccato") + ": " + bloccato.testo.toLowerCase() + ".",
+      fare: "Vedi la riga «Programma " + (bloccato.tipo === "lento" ? "LENTO" : "bloccato") + "» con lo stesso orario: lì c'è cosa fare. Non chiudere la finestra nera." };
     if (riaperto || chiuso) return { grave: true, titolo,
       perche: "In quel momento il programma del PC centrale era spento: " + (chiuso ? chiuso.testo.toLowerCase() : "è stato riacceso alle " + oraDi(new Date(riaperto.t))) + ".",
       fare: "Vedi la riga del programma spento con lo stesso orario: lì c'è cosa fare." };
@@ -1869,10 +1933,11 @@ async function registroDaPagina(req, res) {
     if (!x || typeof x !== "object") continue;
     const cosa = ["fermo", "coda", "cavo", "errore"].includes(x.cosa) ? x.cosa : "errore";
     const pulito = { cosa, postazione: String(x.postazione || "").slice(0, 30), versione: String(x.versione || "").slice(0, 30),
-      da: Number(x.da) || undefined, a: Number(x.a) || undefined, dettaglio: x.dettaglio ? String(x.dettaglio).slice(0, 1500) : undefined };
+      da: Number(x.da) || undefined, a: Number(x.a) || undefined, dettaglio: x.dettaglio ? String(x.dettaglio).slice(0, 1500) : undefined,
+      lento: cosa === "fermo" && x.lento === true ? true : undefined };
     const s = pulito.da && pulito.a ? Math.round((pulito.a - pulito.da) / 1000) : null;
     const testo = cosa === "errore" ? String(x.testo || "").slice(0, 300)
-      : `${pulito.postazione || "pagina"}: ${cosa === "cavo" ? "collegamento perso" : cosa === "coda" ? "pagina in attesa" : "PC centrale FERMO"}` +
+      : `${pulito.postazione || "pagina"}: ${cosa === "cavo" ? "collegamento perso" : cosa === "coda" ? "pagina in attesa" : pulito.lento ? "PC centrale LENTO" : "PC centrale FERMO"}` +
         (s !== null ? ` per ${s} s (dalle ${oraDi(new Date(pulito.da))} alle ${oraDi(new Date(pulito.a))})` : "");
     evento("pagina", testo, cosa === "errore" ? Object.assign(pulito, { testo }) : pulito);
   }
