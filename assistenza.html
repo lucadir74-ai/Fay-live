@@ -36,7 +36,10 @@
 </head>
 <body>
 <main>
-  <h1>Fay Live — PC centrali</h1>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <h1 style="flex:1">Fay Live — PC centrali</h1>
+    <a id="vaiReport" hidden style="padding:6px 12px;border-radius:8px;border:1px solid #aaa;background:#fff;color:#222;text-decoration:none">Report →</a>
+  </div>
   <p class="nota">Cosa succede ai PC centrali degli eventi, visto da qui. Si aggiorna da solo ogni 30 secondi. Guardare non disturba chi lavora.</p>
   <div id="pcs" class="pcs"><div class="vuoto">Carico…</div></div>
 
@@ -77,6 +80,9 @@ async function leggi(percorso) {
 
 let centrali = [], scelto = Q.get("pc") || localStorage.getItem("assistenzaPc") || null, vista = "problemi", ultimoTesto = "";
 $("giorno").value = giornoDi(new Date());
+/* tasto «Report»: solo dove il report è già stato aperto con il codice giusto (lo ricorda report.html),
+   così il codice non sta scritto in questa pagina */
+try { const k = localStorage.getItem("fayReportK"); if (k) { $("vaiReport").href = "report.html?k=" + encodeURIComponent(k); $("vaiReport").hidden = false; } } catch (_) {}
 
 function statoDi(c) {
   const passato = Date.now() - new Date(c.ultimo).getTime();

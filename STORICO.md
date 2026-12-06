@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – report 6 dic 2026 – da provare
+
+- **Report e assistenza collegati.** Nel report (aperto dal sito con il codice) c'è in fondo «Assistenza PC centrali →»; nella pagina assistenza compare il tasto «Report →» sui telefoni/PC dove il report è già stato aperto almeno una volta con il codice giusto (il codice resta solo nel telefono, non nella pagina). Non compare dal PC centrale né dalle postazioni.
+
 ### 6 dic 2026 – programma n.1 (2026120601) – da provare
 
 - **Registro dei problemi visibile da casa.** Il PC centrale manda al cloud, ogni minuto e senza disturbare chi lavora, come sta (sede, versioni, postazioni collegate, disco libero, cose da inviare, richieste appese) e il registro: i fatti (avvio, chiusura, spegnimento, blocco, «FERMO», errori) con il perché e cosa fare, più le righe della finestra nera. Si guarda da **fay-live.vercel.app/assistenza.html** (anche dal telefono). Va anche con il cloud automatico spento (sono solo righe di testo); senza internet la coda resta sul PC e sale quando la linea torna. Le email nel testo si mascherano. Prima volta: creare le tabelle con `strumenti\registro-remoto.sql` (Supabase → SQL Editor). Nel registro del centrale c'è la riga «Registro sul cloud: collegato / motivo».
