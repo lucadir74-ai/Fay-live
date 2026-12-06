@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – logo dell'assistenza – da provare
+
+- **Logo per l'assistenza:** l'otturatore di Fay Live con un bollino fucsia e la chiave inglese bianca (al posto del pallino verde). È l'icona della pagina assistenza.html (scheda del browser e icona sulla schermata del telefono) e del collegamento sul desktop. File in `icone\`; si ridisegna con `strumenti\logo-assistenza.ps1`.
+
 ### 6 dic 2026 – report 6 dic 2026 – da provare
 
 - **Report e assistenza collegati.** Nel report (aperto dal sito con il codice) c'è in fondo «Assistenza PC centrali →»; nella pagina assistenza compare il tasto «Report →» sui telefoni/PC dove il report è già stato aperto almeno una volta con il codice giusto (il codice resta solo nel telefono, non nella pagina). Non compare dal PC centrale né dalle postazioni.
