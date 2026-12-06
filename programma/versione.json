@@ -1,7 +1,7 @@
 {
-    "versione":  2026120602,
-    "data":  "6 dic 2026 n.2",
-    "note":  "Sui PC con Windows 7/8 il tasto 1 spiega che possono fare solo da postazione (prima il centrale partiva e si fermava subito con un messaggio in inglese); questi PC ricevono gli aggiornamenti anche quando cambia il programma del centrale",
+    "versione":  2026120603,
+    "data":  "6 dic 2026 n.3",
+    "note":  "Correzione della n.2: i PC che avevano preso la prima n.2 ricevono il doppio controllo di Windows vecchio (un PC nuovo non viene mai bloccato come centrale)",
     "file":  {
                  "server.mjs":  "46e7d062987132324c1d8af425402d4ee9d5bd65d978e6fb0514790b7f189c67",
                  "rete.ps1":  "58e6b3d2d4cfe0982d8efcecbdb8ad7e36aa333fbd12ccadf65d4066a6d630d0",

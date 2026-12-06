@@ -38,6 +38,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 - **Logo per l'assistenza:** l'otturatore di Fay Live con un bollino fucsia e la chiave inglese bianca (al posto del pallino verde). È l'icona della pagina assistenza.html (scheda del browser e icona sulla schermata del telefono) e del collegamento sul desktop. File in `icone\`; si ridisegna con `strumenti\logo-assistenza.ps1`.
 
+### 6 dic 2026 – programma n.3 (2026120603) – da provare
+
+- **Correzione della n.2.** La n.2 è uscita due volte con lo stesso numero: alcuni PC (almeno quello di casa, alle 12:21) avevano preso la prima, con un solo controllo di Windows vecchio, e poi non prendevano la seconda perché il numero era uguale. La n.3 ha gli stessi file della seconda n.2 (doppio controllo). Simulato su una copia di C:\FayLive con un sito finto: passa da n.2 a n.3 scaricando solo rete.ps1 e aggiorna.ps1. Regola: dopo un Push il numero non si riusa mai.
 ### 6 dic 2026 – programma n.2 (2026120602) – da provare
 
 - **PC vecchi solo come postazione.** Su Windows 7/8 il motore del PC centrale non parte (serve Windows 10 o 11): premendo 1 compariva «Permesso negato», un messaggio in inglese e «Il PC centrale si è fermato». Ora su quei PC la scelta 1/2 dice subito che possono fare solo da postazione, e il tasto 1 spiega di premere 2. Inoltre `aggiorna.ps1` su quei PC non controlla più server.mjs con node (lì node non parte e l'aggiornamento sarebbe sempre fallito). Il PC conta come vecchio solo se lo dicono sia Windows sia il registro (CurrentMajorVersionNumber): così un PC nuovo in «modalità compatibilità» non viene mai bloccato come centrale. Simulati: Win11 vero, Win10 in compatibilità, Windows 8 (tasto 1→2, 1→Esc, 2), registro illeggibile; aggiornamento con file rotto rifiutato sui PC nuovi.
