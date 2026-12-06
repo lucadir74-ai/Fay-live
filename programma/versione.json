@@ -1,9 +1,9 @@
 {
-    "versione":  2026120604,
-    "data":  "6 dic 2026 n.4",
-    "note":  "Scheda da casa: foto, ultima attivita\u0027, aggiornamento rimasto a meta\u0027 e motivo",
+    "versione":  2026120605,
+    "data":  "6 dic 2026 n.5",
+    "note":  "Report sempre sul cloud; foto solo per le sedi con Carica le foto sul cloud",
     "file":  {
-                 "server.mjs":  "ed51cf4097bb162d1b23c0ed347df0914a377ad5e8dac57efc05e9f3a0006cad",
+                 "server.mjs":  "c40ea85e9f1466f386359f7ed61fad6932960f76029b5dda4a55617ec12caf78",
                  "rete.ps1":  "58e6b3d2d4cfe0982d8efcecbdb8ad7e36aa333fbd12ccadf65d4066a6d630d0",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "12a1b99ca7a1d6f077e6d1c78c1ec4379d1f721320226813c9280c598e70da3b",

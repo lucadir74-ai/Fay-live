@@ -165,13 +165,29 @@ const SPECCHIATE = new Set(["sedi", "servizi", "rulli", "foto", "attivita"]);
    Agli eventi si lavora offline: il PC centrale non deve scaricare dal cloud le altre sedi
    e le loro giornate, e non deve mandare su niente da solo. Da spento:
    · niente sedi, giornate, mascherine scaricate dal cloud;
-   · niente specchio verso il cloud: quello che cambia qui resta in coda, NON si perde, e sale
-     tutto quando lo si accende;
+   · (fino al 6 dic) niente specchio verso il cloud; ora il report sale lo stesso, vedi sotto;
    · le giornate nuove nascono "solo numeri" (come senza linea);
    · la tendina delle sedi mostra solo le sedi di QUESTO PC (vedi sedeQui).
-   Lo si accende da Fay Live sul PC centrale: Altro > "Cloud automatico" (serve per i tablet
-   e per il report degli organizzatori). Vale per questo PC, non per la sede. */
+   Lo si accende da Fay Live sul PC centrale: Altro > "Cloud automatico" (serve per i tablet).
+   Vale per questo PC, non per la sede.
+   DAL 6 DIC (programma n.5) il REPORT sale SEMPRE, anche da spento: righe di sedi, giornate,
+   rulli, foto (solo i numeri) e attività delle sedi di questo PC. Da spento restano fermi:
+   lo scarico dal cloud e le CANCELLAZIONI (svuota giornata, cancella sede… restano in coda,
+   così pulire il disco del PC non toglie niente dal report). Le FOTO (anteprime e originali)
+   salgono solo per le sedi con «Carica le foto sul cloud» nelle impostazioni della sede
+   (fotoCloudSede), o con il cloud automatico acceso come prima. */
 const cloudAuto = () => { const r = db.prepare("SELECT v FROM stato WHERE k = 'cloud_auto'").get(); return !!r && r.v === "1"; };
+/* impostazione della sede «Carica le foto sul cloud» (pc.html la salva in anteprime/impostazioni/ID.json) */
+const fotoCloudCache = new Map();
+function fotoCloudSede(idSede) {
+  if (idSede === undefined || idSede === null) return false;
+  const k = String(idSede), c = fotoCloudCache.get(k);
+  if (c && Date.now() - c.t < 10000) return c.v;
+  let v = false;
+  try { v = JSON.parse(fs.readFileSync(path.join(FILE, "anteprime", "impostazioni", k + ".json"), "utf8").replace(/^﻿/, "")).fotoCloud === true; } catch (_) {}
+  fotoCloudCache.set(k, { t: Date.now(), v });
+  return v;
+}
 /* SEDI DI QUESTO PC: create qui, con almeno una giornata creata qui, o portate qui apposta
    dalla pagina Cloud. Le altre (arrivate dal cloud da sole) restano nel database ma, con il
    cloud automatico spento, non compaiono nella tendina. */
@@ -581,7 +597,9 @@ async function rest(req, res, url) {
         /* REGOLA DELLE PISCINE: una giornata nata senza linea resta "solo numeri" per
            sempre (al cloud salgono solo i conteggi per il report); una nata con la linea
            viene specchiata tutta, anche se la linea poi cade (si rimette in pari dopo). */
-        if (nome === "servizi" && riga.solo_locale === undefined) riga.solo_locale = !(statoCloud.online && cloudAuto());
+        /* (6 dic) sede con «Carica le foto sul cloud»: la giornata nasce completa anche senza
+           linea in quel momento, i file salgono appena la linea c'è */
+        if (nome === "servizi" && riga.solo_locale === undefined) riga.solo_locale = !((statoCloud.online && cloudAuto()) || fotoCloudSede(riga.sede_id));
         if (pk(nome)[0] === "id" && (riga.id === undefined || riga.id === null)) riga.id = crypto.randomUUID();
         if (tab(nome).has(chiaveDi(nome, riga)))
           throw errore(409, "23505", `duplicate key value violates unique constraint "${nome}_pkey"`);
@@ -698,8 +716,12 @@ async function storage(req, res, url) {
       const sovrascrivi = String(req.headers["x-upsert"] || "") === "true" || req.method === "PUT";
       if (fs.existsSync(f) && !sovrascrivi) return json(res, 400, { statusCode: "409", error: "Duplicate", message: "The resource already exists" });
       fs.mkdirSync(path.dirname(f), { recursive: true });
+      const impSede = m[1] === "anteprime" && /^impostazioni\/([0-9a-f-]{36})\.json$/.exec(decodeURIComponent(m[2]));
+      if (impSede) fotoCloudCache.delete(impSede[1]);
+      const fotoPrima = impSede ? fotoCloudSede(impSede[1]) : false;
       const tmp = f + ".tmp-" + process.pid;
       fs.writeFileSync(tmp, dati); fs.renameSync(tmp, f);       // mai un file mezzo scritto
+      if (impSede) { fotoCloudCache.delete(impSede[1]); if (!fotoPrima && fotoCloudSede(impSede[1])) accendiFotoSede(impSede[1]); }
       if (m[1] === "originali") collegaLeggibile(decodeURIComponent(m[2]), true);   // copia leggibile in Archivio
       if ((m[1] === "anteprime" || m[1] === "originali") && /^[0-9a-f-]{36}\//.test(decodeURIComponent(m[2])))
         stSegnaFile.run(m[1], decodeURIComponent(m[2]));
@@ -1176,18 +1198,22 @@ async function svuotaCloud(bucket, prefisso) {
 }
 
 let specchioInCorso = false;
+const sediDaUnire = new Set();
 async function specchio() {
-  if (specchioInCorso || !cloudAuto()) return;     // spento: la coda resta qui e sale quando lo si riaccende
+  if (specchioInCorso) return;
+  /* (6 dic) gira SEMPRE: il report sale anche col cloud automatico spento. Da spento si salta
+     solo quello che scarica dal cloud e le cancellazioni (restano in coda). */
+  const auto = cloudAuto();
   specchioInCorso = true;
   try {
     const ping = await cloudJson("GET", "/rest/v1/sedi?select=id&limit=1").catch(() => ({ ok: false }));
     statoCloud.online = !!ping.ok;
     if (!ping.ok) return;
     statoCloud.ultimoContatto = ora();
-    if (Date.now() - ultimaAuto > Number(process.env.FAY_AUTO_MS || 300000)) { ultimaAuto = Date.now(); autoScarica(); }
+    if (auto && Date.now() - ultimaAuto > Number(process.env.FAY_AUTO_MS || 300000)) { ultimaAuto = Date.now(); autoScarica(); }
     let nRighe = 0, nFile = 0, nCanc = 0;
     // ogni 2 minuti: sedi nuove o cancellate sul cloud
-    if (Date.now() - (statoCloud.ultimeSedi || 0) > Number(process.env.FAY_SEDI_MS || 120000)) { statoCloud.ultimeSedi = Date.now(); await scaricaDalCloud(true); }
+    if (auto && Date.now() - (statoCloud.ultimeSedi || 0) > Number(process.env.FAY_SEDI_MS || 120000)) { statoCloud.ultimeSedi = Date.now(); await scaricaDalCloud(true); }
 
     const coda = db.prepare("SELECT tab, chiave, op, ver FROM da_inviare").all();
     // 1) aggiornamenti, nell'ordine delle dipendenze
@@ -1202,7 +1228,15 @@ async function specchio() {
           if (r.ok) { qSegnaInviato.run(t, v.chiave); qFatto.run(t, v.chiave, v.ver); }
           else if (r.dati && String(r.dati.code) === "23505") {
             // stesso nome di una sede del cloud: la si unisce a quella al prossimo avvio
-            console.log(`  ⚠ La sede "${riga.nome}" esiste già sul cloud con un altro identificativo: verrà unita al prossimo avvio con la linea.`);
+            if (auto) console.log(`  ⚠ La sede "${riga.nome}" esiste già sul cloud con un altro identificativo: verrà unita al prossimo avvio con la linea.`);
+            else if (!sediDaUnire.has(String(riga.id))) {
+              /* cloud automatico spento: lo scarico delle sedi non gira, quindi la si unisce subito
+                 a quella del cloud (solo questa sede, come «Porta qui una sede»), se no il suo
+                 report non salirebbe mai */
+              sediDaUnire.add(String(riga.id));
+              console.log(`  ↔ La sede "${riga.nome}" esiste già sul cloud con un altro identificativo: la unisco a quella.`);
+              await scaricaDalCloud(true, riga.nome).catch(() => {});
+            }
           }
           continue;
         }
@@ -1258,7 +1292,7 @@ async function specchio() {
           vale ovunque, come se l'avessi fatto dal sito (lassù spariscono anche le sue
           giornate e i suoi file). Le giornate del cloud a cui ci si era agganciati invece
           non si cancellano da qui. */
-    for (const t of [...ORDINE].reverse()) {
+    for (const t of (auto ? [...ORDINE].reverse() : [])) {     // spento: le cancellazioni aspettano in coda
       const lista = [];
       for (const v of coda.filter(x => x.tab === t && x.op === "del")) {
         if (!inviato(t, v.chiave)) { qFatto.run(t, v.chiave, v.ver); continue; }
@@ -1306,6 +1340,15 @@ async function specchio() {
       console.log(`  ↑ ${f.percorso}: mandato al cloud`);
     }
     // 3) file delle giornate "con linea": prima le anteprime, poi gli originali (pochi per giro)
+    /* prima si tolgono dalla coda, in blocco, i file delle giornate «solo numeri» (restano sul
+       disco): col cloud spento se ne accumulano decine di migliaia e 40 per giro non finirebbero mai */
+    inTransazione(() => {
+      const via = db.prepare("DELETE FROM file_da_inviare WHERE bucket = ? AND percorso = ? AND ver = ?");
+      for (const f of db.prepare("SELECT bucket, percorso, ver FROM file_da_inviare").all()) {
+        const g = tab("servizi").get(f.percorso.split("/")[0]);
+        if (!g || g.solo_locale !== false) via.run(f.bucket, f.percorso, f.ver);
+      }
+    });
     const files = db.prepare("SELECT bucket, percorso, ver FROM file_da_inviare ORDER BY CASE bucket WHEN 'anteprime' THEN 0 ELSE 1 END LIMIT 40").all();
     for (const f of files) {
       const idGiornata = f.percorso.split("/")[0];
@@ -1356,8 +1399,21 @@ function impostaCloudAuto(acceso) {
     statoCloud.ultimeSedi = 0;                       // al primo giro si riallineano subito le sedi
     console.log(`  ☁ Cloud automatico ACCESO` + (giornate ? ` · ${giornate} giornate recenti salgono complete (anteprime e originali)` : ""));
     setTimeout(specchio, 500);
-  } else console.log("  ☁ Cloud automatico SPENTO: da ora niente invii né sedi dal cloud. Quello che cambia resta in coda.");
+  } else console.log("  ☁ Cloud automatico SPENTO: niente sedi dal cloud e niente cancellazioni lassù. Il report sale lo stesso; le foto solo per le sedi con «Carica le foto sul cloud».");
   return { acceso, giornate };
+}
+/* «Carica le foto sul cloud» appena acceso in una sede: le sue giornate di oggi e di ieri fatte
+   qui diventano complete (anteprime e originali salgono), come accendendo il cloud automatico */
+function accendiFotoSede(idSede) {
+  const ieri = new Date(Date.now() - 864e5);
+  const da = `${ieri.getFullYear()}-${String(ieri.getMonth() + 1).padStart(2, "0")}-${String(ieri.getDate()).padStart(2, "0")}`;
+  let n = 0;
+  for (const g of [...tab("servizi").values()])
+    if (String(g.sede_id) === String(idSede) && g.solo_locale !== false && String(g.data_servizio) >= da && !qOrigineCloud.get("servizi", String(g.id))) {
+      try { mandaFotoGiornata(g.id); n++; } catch (_) {}
+    }
+  const sd = tab("sedi").get(String(idSede));
+  console.log(`  ☁ ${sd ? sd.nome : "sede"}: foto sul cloud ACCESE` + (n ? ` · ${n} giornate recenti salgono complete` : " (dalle prossime giornate)"));
 }
 function prepariSpecchio() {
   // la prima volta con questa versione: tutto quello che c'è già va mandato
@@ -2086,7 +2142,7 @@ if (process.env.FAY_TEST !== "1") await aggiornaPagine();
 function cloudInSottofondo() {
   if (process.env.FAY_TEST === "1" && !process.env.FAY_CLOUD_URL) return;
   if (!cloudAuto()) {
-    console.log("  · Cloud automatico SPENTO: niente sedi e giornate dal cloud, niente invii (si accende da Fay Live: Altro)");
+    console.log("  · Cloud automatico SPENTO: niente sedi dal cloud. Il report sale lo stesso; le foto solo per le sedi con «Carica le foto sul cloud»");
     return prepariSpecchio();
   }
   scaricaDalCloud()

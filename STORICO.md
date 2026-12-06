@@ -34,6 +34,14 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – programma n.5 (2026120605) + pagina 6 dic (3) – da provare
+
+- **Il report sale sempre**, su tutti i PC centrali, anche con il cloud automatico spento: sedi, giornate, rulli, numeri delle foto, attività. Niente tasto.
+- **Foto sul cloud solo per le sedi che lo chiedono:** nuova spunta «Carica le foto sul cloud» in Impostazioni della sede (otoCloud). Accesa: le giornate nuove della sede salgono complete (anteprime e originali); accendendola salgono anche quelle di oggi e di ieri. Pensata per la Sardegna.
+- Con il cloud automatico spento non salgono le **cancellazioni** (svuota giornata, cancella sede…): restano in coda, così pulire il disco del PC non toglie niente dal report. Non si scarica niente dal cloud.
+- Sede con lo stesso nome di una già sul cloud: unita da sola a quella (prima restava ferma e il suo report non saliva).
+- Il cloud automatico ora serve solo per i tablet (tutte le sedi dal cloud, foto di tutte le giornate).
+- Prova con finto cloud: Christmas senza spunta → numeri sì, file no; Sardegna con spunta → numeri e file; giornata svuotata sul PC resta sul cloud; spunta accesa dopo → foto di oggi salgono; sede doppia unita.
 ### 6 dic 2026 – pagina 6 dic (2) – da provare
 
 - **«Importa cartella» chiedeva la cartella a ogni rullo (Christmas):** dal 5 dic una sottocartella della macchina (100NIKON, 100MSDCF…) non veniva più ricordata, e gli operatori scelgono proprio quella. Ora si ricorda di nuovo; si dimentica (e si riapre la scelta) solo se TUTTE le foto lette sono già importate oggi e complete, cioè è la cartella vecchia e le foto nuove stanno altrove (il caso del 5 dic). Una foto rimasta senza originale non la fa scartare, così la ripresa di un import interrotto funziona come prima.
