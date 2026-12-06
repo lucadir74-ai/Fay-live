@@ -38,6 +38,8 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 - **Stampava foto non selezionate (Christmas):** le caselle della griglia si riusano per posizione. Quando dal PC centrale arrivano le foto importate da un'altra postazione, non in ordine di codice, il rullo si riordina e nella stessa casella compare un'altra foto, ma il clic restava legato a quella di prima: si vedeva una foto, se ne selezionava un'altra (che non si vedeva spuntata) e in stampa usciva quella. Ora il clic usa sempre la foto che la casella mostra in quel momento; anche l'ancora del Maiusc+clic ricorda la foto e non la posizione.
 - Prova nel browser: rullo A-001, 002, 004, 005; arriva dal PC centrale la A-003 e si clicca la casella che la mostra → prima selezionava A-004, ora A-003.
+- Simulazione con il programma del PC centrale vero (copia di prova, cloud staccato): un'altra postazione importa 60 foto 4 alla volta, come fa Fay Live, e qui si clicca una foto ogni 0,7 s. Versione in uso: 6 clic sbagliati su 52 (sempre la foto accanto: A-039 → A-040, A-037 → A-039…). Con la correzione: 0 su 60.
+- **Stampe mescolate tra un cliente e l'altro:** tutte le stampe usavano la stessa finestra («faylive_print»). Se si lanciava una stampa mentre la precedente stava ancora preparando le foto (originali che arrivano lenti dal PC centrale), Chrome ridava la stessa finestra, la svuotava, e la stampa di prima continuava ad aggiungerci le sue foto. Con `--kiosk-printing` escono subito, senza dialogo. Simulazione: cliente 1 (A-001, A-002) e un secondo dopo cliente 2 (A-005) → uscivano [A-001, A-005] e [A-001, A-005, A-002]. Ora ogni stampa ha la sua finestra: [A-005] e [A-001, A-002].
 
 ### 6 dic 2026 – programma n.5 (2026120605) + pagina 6 dic (3) – da provare
 

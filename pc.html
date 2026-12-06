@@ -5557,7 +5557,12 @@ async function printPhotos(set, opzioni){
 
 async function doPrint(set, conLogo=true){
   if(!set.length){ toast("Niente da stampare"); return; }
-  const w=window.open("","faylive_print","width=900,height=700");
+  /* (6 dic) OGNI STAMPA HA LA SUA FINESTRA. Prima si chiamavano tutte "faylive_print": se si
+     lanciava una stampa mentre la precedente stava ancora preparando le foto (originali lenti
+     dal PC centrale), Chrome ridava LA STESSA finestra, la svuotava, e la stampa di prima
+     continuava ad aggiungerci le sue foto. Con --kiosk-printing uscivano subito, senza
+     dialogo: al cliente nuovo arrivavano anche le foto del cliente prima (e viceversa). */
+  const w=window.open("","faylive_print_"+Date.now()+"_"+Math.random().toString(36).slice(2,7),"width=900,height=700");
   if(!w){ toast("Popup bloccato: consenti i popup"); return; }
   // carta fissa VERTICALE 15x23. Ogni foto riempie il foglio; le orizzontali vengono ruotate.
   w.document.write(`<!DOCTYPE html><html><head><title>Fay Live — Stampa</title><style>
