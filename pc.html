@@ -1033,6 +1033,9 @@
   <p class="hint" style="margin-bottom:10px;font-size:12px">Impostale qui, non nella finestra di Windows.</p>
   <div id="copFoto" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <div id="copBox" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+  <label title="Solo per questa stampa: esce la foto con la cornice bianca ma senza mascherina/logo. Tasto L" style="display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:10px;cursor:pointer">
+    <input type="checkbox" id="copNoLogo"> Senza logo (solo questa stampa)
+  </label>
   <div style="display:flex;gap:8px;justify-content:flex-end">
     <button id="copCancel" style="padding:6px 12px;font-size:13px">Annulla</button>
   </div>
@@ -5391,6 +5394,9 @@ function chiediCopie(preimpostato, set){
   return new Promise(res=>{
     const dlg=$("copDlg"), box=$("copBox");
     miniatureCopie(set);
+    /* SENZA LOGO (6 dic): vale solo per la stampa di adesso. Ogni volta che la finestra si
+       apre la casella riparte spenta, così non si dimentica accesa per le stampe dopo. */
+    const noLogo = $("copNoLogo"); if(noLogo) noLogo.checked = false;
     let n = Math.max(1, Math.min(20, preimpostato||1));
     const disegna = ()=>{
       box.innerHTML="";
@@ -5431,6 +5437,7 @@ function chiediCopie(preimpostato, set){
       if(e.key === "Enter"){ e.preventDefault(); finita(n); }
       else if(e.key === "Escape"){ e.preventDefault(); finita(0); }
       else if(/^[1-9]$/.test(e.key)){ e.preventDefault(); n = +e.key; disegna(); }
+      else if((e.key === "l" || e.key === "L") && noLogo){ e.preventDefault(); noLogo.checked = !noLogo.checked; }
       else if(e.key === "+" || e.key === "ArrowUp" || e.key === "ArrowRight"){ e.preventDefault(); n = Math.min(20, n+1); disegna(); }
       else if(e.key === "-" || e.key === "ArrowDown" || e.key === "ArrowLeft"){ e.preventDefault(); n = Math.max(1, n-1); disegna(); }
     };
@@ -5446,12 +5453,15 @@ async function printPhotos(set, opzioni){
   if(!set.length){ toast("Nessuna foto da stampare"); return; }
   /* Se la richiesta arriva dal tablet le copie le ha gia' scelte il tablet: non si richiede.
      Se la stampa parte da qui, si chiede prima, una volta sola per tutto il gruppo. */
+  let conLogo = true;                    // le stampe dal tablet escono sempre col logo
   if(!(opzioni && opzioni.copieGiaDecise)){
     const gia = Math.max(...set.map(p=>Math.max(1, Math.min(20, p.copie||1))));
     const n = await chiediCopie(gia, set);
     if(!n) return;                       // annullato
     set.forEach(p=>{ p.copie = n; });
+    conLogo = !($("copNoLogo") && $("copNoLogo").checked);
   }
+  const stampa = s => doPrint(s, conLogo);
   // assicura che gli originali delle foto da stampare siano in coda di caricamento
   set.forEach(p=>{ queueOriginalUpload(p); askOriginal(p); });
   // pre-controllo disponibilità
@@ -5459,7 +5469,7 @@ async function printPhotos(set, opzioni){
   const ready = checks.filter(x=>x.ready).map(x=>x.p);
   const missing = checks.filter(x=>!x.ready).map(x=>x.p);
 
-  if(!missing.length){ return doPrint(set); }
+  if(!missing.length){ return stampa(set); }
 
   /* Non si chiede più cosa fare: gli originali si aspettano SEMPRE, perché stampare in
      bassa qualità non è mai la scelta giusta. La finestra serve solo a dire che stanno
@@ -5502,16 +5512,16 @@ async function printPhotos(set, opzioni){
   }
   $("printDlg").close();
   if(annullato) return;
-  if(stampaSubito){ doPrint(set); return; }
+  if(stampaSubito){ stampa(set); return; }
   if(stillMissing.size){
     toast(`${stillMissing.size} originali non arrivati: stampo il resto in alta qualità`);
-    doPrint(set.filter(p=>!stillMissing.has(p.code)));
+    stampa(set.filter(p=>!stillMissing.has(p.code)));
   } else {
-    doPrint(set);
+    stampa(set);
   }
 }
 
-async function doPrint(set){
+async function doPrint(set, conLogo=true){
   if(!set.length){ toast("Niente da stampare"); return; }
   const w=window.open("","faylive_print","width=900,height=700");
   if(!w){ toast("Popup bloccato: consenti i popup"); return; }
@@ -5529,7 +5539,7 @@ async function doPrint(set){
   </style></head><body><div id="fayStato">Preparo la stampa…</div></body></html>`);
   w.document.close();
   const fogli = set.reduce((n,p)=> n + Math.max(1, Math.min(20, p.copie||1)), 0);
-  toast(`Preparo ${fogli} stampe ad alta risoluzione…` + (fogli>set.length? ` (${set.length} foto, copie comprese)`:""));
+  toast(`Preparo ${fogli} stampe ad alta risoluzione…` + (fogli>set.length? ` (${set.length} foto, copie comprese)`:"") + (conLogo ? "" : " — SENZA logo"));
   /* LA FINESTRA DI STAMPA NON RESTA PIU' BIANCA (29 nov). All'evento restava bianca per sempre:
      l'originale da stampare era in fila dietro richieste appese al PC centrale e nessuno lo
      diceva. Ora la finestra scrive a che foto è arrivata e, se una foto non arriva entro
@@ -5551,7 +5561,7 @@ async function doPrint(set){
     let c, scaduto = false;
     try{
       c = await Promise.race([
-        renderFull(p,true),
+        renderFull(p, conLogo),
         new Promise((_,ko)=>setTimeout(()=>{ scaduto = true; ko(new Error("tempo scaduto")); }, STAMPA_MAX_MS))
       ]);
     }
@@ -9630,7 +9640,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "5 dic 2026 (1)";
+const VERSIONE = "6 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

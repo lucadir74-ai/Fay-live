@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 (1) – da provare
+
+- **Stampa senza logo, solo per questa volta.** Nella finestra «Quante copie?» c'è la casella «Senza logo (solo questa stampa)» (anche col tasto L): la foto esce con la cornice bianca ma senza mascherina/logo. A ogni nuova stampa la casella riparte spenta, così non resta accesa per sbaglio. Le stampe chieste dal tablet escono sempre col logo. Nessun file di `programma` toccato.
+
 ### 5 dic 2026 (1) – da provare
 
 - **Scheda non formattata usata da un'altra macchina: le foto nuove non entravano più.** Se «Importa cartella» si ricordava una sottocartella della macchina (es. `100NIKON`) invece della scheda intera, leggeva solo quella: le foto erano tutte già importate, il programma si fermava con «hanno già l'originale in archivio» e la cartella nuova (es. `101NIKON`) non veniva mai letta. Ora una sottocartella della macchina non si ricorda più (si ricorda solo la scheda intera o DCIM), quella ricordata dalle versioni vecchie si dimentica da sola, e se non c'è niente di nuovo il programma lo dice in una finestra spiegando di scegliere la scheda intera. Con la scheda intera o DCIM le foto nuove venivano già importate e le vecchie saltate (provato in simulazione). Nessun file di `programma` toccato.
