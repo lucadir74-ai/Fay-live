@@ -34,6 +34,13 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – programma n.6 (2026120606) – da provare
+
+- **Foto rifiutate dal cloud perché manca il rullo** (Christmas world, foto C-011: «409 23503 … Key is not present in table "rulli"»). Il rullo per questo PC risultava già mandato, ma sul cloud non c'era più (cancellato dal sito o da un altro PC, o sparito con la sua giornata): la foto veniva rifiutata per sempre e il rullo non risaliva mai.
+- Ora quando il cloud dice che manca il rullo (o la giornata, o la sede) il programma lo rimanda su da solo, con tutte le righe che lassù erano sparite con lui (foto del rullo; rulli, foto e attività della giornata), poi risale la foto. Nella finestra nera e nella pagina di assistenza compare «↻ rullo C: mancava sul cloud…».
+- Al massimo 3 tentativi per rullo/giornata a ogni avvio, per non girare a vuoto. Una sede sparita risale da sola, senza tutte le sue giornate.
+- Provato con un finto cloud: rullo cancellato lassù → risale con le sue foto vecchie e la nuova; giornata cancellata lassù → risalgono giornata, rullo e tutte le foto.
+
 ### 6 dic 2026 – programma n.5 (2026120605) + pagina 6 dic (3) – da provare
 
 - **Il report sale sempre**, su tutti i PC centrali, anche con il cloud automatico spento: sedi, giornate, rulli, numeri delle foto, attività. Niente tasto.

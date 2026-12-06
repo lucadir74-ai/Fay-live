@@ -1102,6 +1102,53 @@ const giornataCloud = idLocale => { const m = qMappa.get("servizi", String(idLoc
 const conflittiRulli = new Set();         // rulli che NON si mandano (lettera già usata sul cloud da altri)
 const rifiutate = new Map();              // "tab|chiave" -> versione che il cloud ha rifiutato (si riprova quando cambia)
 const spiegaErrore = r => r.dati ? [r.dati.code, r.dati.message, r.dati.details, r.dati.hint].filter(Boolean).join(" · ") : "";
+/* RIGA "ORFANA" SUL CLOUD (6 dic, Christmas world, foto C-011: «Key is not present in table
+   rulli»). Qui il rullo risultava già mandato, ma lassù non c'era più (cancellato dal sito o da
+   un altro PC, o sparito con la sua giornata): la foto veniva rifiutata per sempre e il rullo non
+   risaliva mai, perché per questo PC era "già inviato". Ora, quando il cloud dice che manca il
+   "padre" (errore 23503), il padre si toglie dagli inviati e si rimette in coda: risale lui, poi
+   al giro dopo la riga figlia. Al massimo 3 volte per padre a ogni avvio, per non girare a vuoto. */
+const qTogliMappa = db.prepare("DELETE FROM mappa WHERE tab = ? AND locale = ?");
+const padriRimessi = new Map();           // "tab|chiave" -> quante volte rimesso in coda
+function rimettiPadre(t, riga, r) {
+  const d = r && r.dati;
+  if (!d || String(d.code) !== "23503") return false;
+  const testo = String(d.message || "") + " " + String(d.details || "");
+  let padre = null, id = null;
+  if (t === "foto" && /rulli|rullo_id/.test(testo)) { padre = "rulli"; id = riga.rullo_id; }
+  else if ((t === "rulli" || t === "attivita") && /servizi|servizio_id/.test(testo)) { padre = "servizi"; id = riga.servizio_id; }
+  else if (t === "servizi" && /sedi|sede_id/.test(testo)) { padre = "sedi"; id = riga.sede_id; }
+  if (!padre || id === undefined || id === null || !tab(padre).has(String(id))) return false;
+  const k = padre + "|" + id, n = padriRimessi.get(k) || 0;
+  if (n >= 3) return false;
+  padriRimessi.set(k, n + 1);
+  qTogliInviato.run(padre, String(id));
+  // giornata "agganciata" a una del cloud che non c'è più: si cerca di nuovo (o sale questa)
+  if (padre === "servizi") qTogliMappa.run("servizi", String(id));
+  if (padre === "rulli") conflittiRulli.delete(id);
+  /* sparito il padre, lassù sono sparite con lui anche le righe "sotto" (giornata -> rulli ->
+     foto, attività): qui risultano mandate, quindi si rimettono in coda anche quelle */
+  inTransazione(() => {
+    const rimetti = (tb, k) => { qTogliInviato.run(tb, String(k)); stSegna.run(tb, String(k), "up"); rifiutate.delete(tb + "|" + k); };
+    const giu = (tb, k) => {
+      rimetti(tb, k);
+      // una SEDE sparita invece risale da sola, senza le sue giornate (come in scaricaDalCloud):
+      // le giornate risalgono una per una solo se servono (foto o rulli nuovi)
+      if (tb === "servizi") {
+        for (const r of tab("rulli").values()) if (String(r.servizio_id) === String(k)) giu("rulli", r.id);
+        for (const a of tab("attivita").values()) if (String(a.servizio_id) === String(k) && inviato("attivita", chiaveDi("attivita", a))) rimetti("attivita", chiaveDi("attivita", a));
+      }
+      if (tb === "rulli") for (const f of (fotoPerRullo.get(String(k)) || [])) if (inviato("foto", f.id)) rimetti("foto", f.id);
+    };
+    giu(padre, id);
+  });
+  const p = tab(padre).get(String(id));
+  const nome = padre === "rulli" ? "rullo " + p.lettera : padre === "servizi" ? "giornata " + p.data_servizio : "sede " + p.nome;
+  const msg = `↻ ${nome}: mancava sul cloud (lo diceva ${t} ${riga.codice || riga.lettera || riga.data_servizio || riga.azione || ""}). Lo rimando su, poi risale il resto.`;
+  if (statoCloud.avvisi.length < 50) statoCloud.avvisi.push(msg);
+  console.log("  " + msg);
+  return true;
+}
 
 async function cloudJson(metodo, percorso, corpo, extra) {
   const r = await fetch(CLOUD_URL + percorso, {
@@ -1167,6 +1214,7 @@ async function inviaServizio(riga) {
   const corpo = rigaPerCloud("servizi", riga);
   if (qMappa.get("servizi", String(riga.id))) delete corpo.solo_locale;   // la giornata è del cloud: non la si cambia
   const r = await cloudJson("POST", "/rest/v1/servizi?on_conflict=id", [corpo], { Prefer: "resolution=merge-duplicates,return=minimal" });
+  if (!r.ok) rimettiPadre("servizi", riga, r);
   return r.ok;
 }
 async function inviaRullo(riga) {
@@ -1183,6 +1231,7 @@ async function inviaRullo(riga) {
     return "conflitto";
   }
   const w = await cloudJson("POST", "/rest/v1/rulli?on_conflict=id", [rigaPerCloud("rulli", riga)], { Prefer: "resolution=merge-duplicates,return=minimal" });
+  if (!w.ok) rimettiPadre("rulli", riga, w);
   return w.ok;
 }
 
@@ -1277,6 +1326,7 @@ async function specchio() {
           const r1 = await cloudJson("POST", `/rest/v1/${t}?on_conflict=id`, [x.corpo], { Prefer: pref });
           if (r1.ok) { qSegnaInviato.run(t, x.v.chiave); qFatto.run(t, x.v.chiave, x.v.ver); buone++; continue; }
           if (!r1.stato || r1.stato >= 500 || r1.stato === 401) { problemaCloud = true; break; }
+          if (rimettiPadre(t, tab(t).get(x.v.chiave), r1)) continue;     // resta in coda: risale dopo il padre
           rifiutate.set(t + "|" + x.v.chiave, x.v.ver);
           const msg = `⚠ ${t} ${x.corpo.codice || x.corpo.azione || x.v.chiave}: rifiutata dal cloud (${r1.stato}) ${spiegaErrore(r1)}`;
           if (statoCloud.avvisi.length < 50) statoCloud.avvisi.push(msg);
