@@ -659,6 +659,11 @@
             <div class="field" style="flex:1 1 calc(50% - 10px);min-width:0"><label>Quota Frame a omaggio (€, senza IVA)</label><input type="number" id="evContiOmaggio" min="0" step="0.1" value="1" style="width:100%"></div>
           </div>
         </div>
+        <!-- (6 dic) il report sale sempre; le foto solo per le sedi che lo chiedono (es. Sardegna) -->
+        <div class="field"><label>Foto sul cloud</label>
+          <label style="font-weight:400"><input type="checkbox" id="evFotoCloud"> Carica le foto sul cloud (anteprime e originali) per questa sede</label>
+          <div class="hint" style="font-size:12px;opacity:.75;margin-top:4px">Il report sale sempre, anche senza questa spunta. Le foto pesano: accenderla solo dove servono.</div>
+        </div>
       </div>
       <footer>
         <button id="evCancel">Annulla</button>
@@ -1475,6 +1480,7 @@ function openEventPanel(){
     $("evContiOn").checked = k.on; $("evContiPrezzo").value = k.prezzo; $("evContiFrame").value = k.frame;
     $("evContiOmaggio").value = k.omaggio; $("evContiIva").value = k.iva;
     $("evContiBox").style.display = k.on ? "" : "none"; }
+  $("evFotoCloud").checked = ev.fotoCloud === true;
   $("evMaskH").value = ""; $("evMaskV").value = "";
   maskStateText();
   $("eventPanel").classList.add("open");
@@ -1692,7 +1698,7 @@ async function caricaCorniceDi(sedeDiPartenza){
    fino a ieri vivevano solo in memoria e sparivano a ogni ricarica. Ora seguono la sede,
    sul cloud e in copia locale, esattamente come le mascherine. */
 const IMPOSTAZIONI_SALVATE = ["name","secs","qrSecs","tiles","text","infoLine","frameOn","frameBorder",
-  "frameBottom","logoSize","textSize","font","fontInfo","infoH","codePos","autoOrig","presets","conti"];
+  "frameBottom","logoSize","textSize","font","fontInfo","infoH","codePos","autoOrig","presets","conti","fotoCloud"];
 function impKey(){ return "faylive_imp_" + (cloud.sede ? cloud.sede.id : "nosede"); }
 function impCloudPath(){ return "impostazioni/" + (cloud.sede ? cloud.sede.id : "nosede") + ".json"; }
 
@@ -1725,6 +1731,8 @@ async function caricaImpostazioni(sid){
   }
   if((cloud.sede ? cloud.sede.id : null) !== sid) return;    // sede cambiata intanto: non sono sue
   if(firma !== null) firmaImpostazioni = firma;
+  // «Foto sul cloud» è della sede: mai ereditata dalla sede di prima (spenta se la sede non l'ha)
+  if(state.event) state.event.fotoCloud = !!(dati && dati.fotoCloud === true);
   if(!dati) return;
   state.event = Object.assign({}, state.event || {}, dati);
   /* Il caricamento automatico degli originali segue la SEDE, non la singola postazione.
@@ -1892,6 +1900,7 @@ $("evSave").onclick = ()=>{
              frame:  Math.max(0, +$("evContiFrame").value || 0),
              omaggio: Math.max(0, +$("evContiOmaggio").value || 0),
              iva:    Math.max(0, +$("evContiIva").value || 0) },
+    fotoCloud: $("evFotoCloud").checked,
   });
   updateEventInfo();
   salvaImpostazioni();
@@ -4040,9 +4049,9 @@ function dipingiCloudAuto(){
   const b = $("btnAutoOrig");
   if(!b || !suCentrale()) return;
   b.textContent = "Cloud automatico: " + (cloudAutoCentrale === null ? "—" : cloudAutoCentrale ? "acceso" : "spento");
-  b.title = "Se acceso, il PC centrale scarica dal cloud tutte le sedi e manda su giornate, anteprime e originali " +
-            "(serve per i tablet e per il report). Spento: si lavora solo qui, con le sedi di questo PC. " +
-            "Si cambia solo dal PC centrale.";
+  b.title = "Se acceso, il PC centrale scarica dal cloud tutte le sedi e manda su anche anteprime e originali " +
+            "di tutte le giornate (serve per i tablet). Spento: solo le sedi di questo PC; il report sale lo stesso " +
+            "e le foto solo per le sedi con «Carica le foto sul cloud» (Impostazioni). Si cambia solo dal PC centrale.";
 }
 async function leggiCloudAuto(){
   if(!suCentrale()) return;
@@ -4069,7 +4078,7 @@ async function cambiaCloudAuto(){
     cloudAutoCentrale = !!esito.acceso; dipingiCloudAuto();
     toast(on ? "Cloud automatico ACCESO: sedi e giornate dal cloud, invii ripartiti" +
                (esito.giornate ? ` · ${esito.giornate} giornate recenti salgono complete` : "")
-             : "Cloud automatico SPENTO: si lavora solo su questo PC, niente sale sul cloud", 6000);
+             : "Cloud automatico SPENTO: solo le sedi di questo PC. Il report sale lo stesso", 6000);
     // la tendina si riallinea: da spento restano solo le sedi di questo PC
     setTimeout(()=>{ try{ aggiornaSediDaSole(); }catch(_){} }, on ? 4000 : 300);
   }catch(err){
@@ -9640,7 +9649,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "6 dic 2026 (1)";
+const VERSIONE = "6 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
