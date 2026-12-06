@@ -1,12 +1,12 @@
 {
-    "versione":  2026120603,
-    "data":  "6 dic 2026 n.3",
-    "note":  "Correzione della n.2: i PC che avevano preso la prima n.2 ricevono il doppio controllo di Windows vecchio (un PC nuovo non viene mai bloccato come centrale)",
+    "versione":  2026120604,
+    "data":  "6 dic 2026 n.4",
+    "note":  "Scheda da casa: foto, ultima attivita\u0027, aggiornamento rimasto a meta\u0027 e motivo",
     "file":  {
-                 "server.mjs":  "46e7d062987132324c1d8af425402d4ee9d5bd65d978e6fb0514790b7f189c67",
+                 "server.mjs":  "ed51cf4097bb162d1b23c0ed347df0914a377ad5e8dac57efc05e9f3a0006cad",
                  "rete.ps1":  "58e6b3d2d4cfe0982d8efcecbdb8ad7e36aa333fbd12ccadf65d4066a6d630d0",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
-                 "aggiorna.ps1":  "431a6e77effaa7c75916eff6a78d0cdff76c582ba9c560f72b45644d87de72fb",
+                 "aggiorna.ps1":  "12a1b99ca7a1d6f077e6d1c78c1ec4379d1f721320226813c9280c598e70da3b",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
                  "_motore.bat":  "71d3df2c77e5de3a68ee7faeb271c191b92790298600ab76173ee852400c72b3",
                  "Cloud.bat":  "1c5cef6b6009c2c290390ccc4277107d979f38c0f0d63744572902970de3cca0",

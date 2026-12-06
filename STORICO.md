@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – programma n.4 (2026120604) – da provare
+
+- **Scheda da casa più completa (assistenza.html):** foto sul PC, ora dell'ultima attività e quante modifiche/foto nuove da quando è acceso (scritta gialla se nessuna).
+- **Aggiornamento rimasto a metà:** il Christmas mostrava «programma 3 dic n.2» ma aveva già il server del 6 dic: l'aggiornamento copia i file uno per uno e scrive il numero solo alla fine, quindi si era fermato dopo server.mjs. Ora il centrale confronta i suoi file con versione.json e per quelli diversi dice se si possono scrivere («in uso», «protetto (sola lettura o antivirus)»); aggiorna.ps1 scrive l'esito di ogni tentativo in ggiornamento-ultimo.json (con il passo: «copiando rete.ps1 - …»). Tutto visibile nella scheda in rosso.
+- Prova: copia in scratchpad con rete.ps1 tenuto aperto da un altro processo → stesso stato del Christmas (numero fermo a 3 dic n.2), esito «NON riuscito — copiando rete.ps1 - in uso»; senza blocco aggiorna; senza novità «nessuna versione nuova».
 ### 6 dic 2026 – logo dell'assistenza – da provare
 
 - **Logo per l'assistenza:** l'otturatore di Fay Live con un bollino fucsia e la chiave inglese bianca (al posto del pallino verde). È l'icona della pagina assistenza.html (scheda del browser e icona sulla schermata del telefono) e del collegamento sul desktop. File in `icone\`; si ridisegna con `strumenti\logo-assistenza.ps1`.

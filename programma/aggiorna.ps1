@@ -24,6 +24,15 @@ $SITO      = if ($env:FAY_SITO_PROGRAMMA) { $env:FAY_SITO_PROGRAMMA } else { 'ht
 # file che non si aggiornano mai da soli: "Fay Live.bat" e' quello che sta girando in questo momento
 $INTOCCABILI = '^(fay live\.bat|torna alla versione di prima\.bat|dati[\\/].*|archivio[\\/].*|node[\\/].*|riserva[\\/].*|_aggiornamento[\\/].*|versione\.json)$'
 
+# esito dell'ultimo tentativo, letto da server.mjs e mostrato nella scheda da casa (assistenza.html)
+$FILE_ESITO = Join-Path $BASE 'aggiornamento-ultimo.json'
+$passo = ''
+function Scrivi-Esito($ok, $testo, $data) {
+  try {
+    $j = @{ t = (Get-Date).ToUniversalTime().ToString('o'); ok = [bool]$ok; testo = "$testo"; versione = "$data" } | ConvertTo-Json -Compress
+    [IO.File]::WriteAllText($FILE_ESITO, $j, (New-Object Text.UTF8Encoding $false))
+  } catch { }
+}
 function Ok($t)         { Write-Host "  [OK] $t" -ForegroundColor Green }
 function Info($t)       { Write-Host "  $t" }
 function Attenzione($t) { Write-Host "  [!] $t" -ForegroundColor Yellow }
@@ -128,7 +137,11 @@ try {
       if ($j -and $j.file -and $n -gt $nMigliore -and $n -gt $nSaltata) { $migliore = $f; $migliore.Json = $j; $migliore.FileJson = $file; $nMigliore = $n }
     } catch { }
   }
-  if (-not $migliore) { Remove-Item $TEMP_AGG -Recurse -Force -ErrorAction SilentlyContinue; exit 0 }
+  if (-not $migliore) {
+    $dove = if ($fonti.Count) { ($fonti | ForEach-Object { $_.Nome }) -join ' e ' } else { 'nessuna fonte raggiungibile (niente sito, niente PC centrale)' }
+    Scrivi-Esito $true "nessuna versione nuova (controllato: $dove)" $(if ($qui) { $qui.data } else { '' })
+    Remove-Item $TEMP_AGG -Recurse -Force -ErrorAction SilentlyContinue; exit 0
+  }
 
   $nuova = $migliore.Json
   Write-Host ""
@@ -139,7 +152,9 @@ try {
   foreach ($p in $nuova.file.PSObject.Properties) {
     $nome = $p.Name; $impronta = "$($p.Value)".ToLower()
     if (-not (Nome-Valido $nome)) { throw "nome di file non accettato: $nome" }
+    $passo = "controllando $nome"
     if ((Impronta (Percorso $BASE $nome)) -eq $impronta) { continue }
+    $passo = "scaricando $nome"
     $dest = Percorso $TEMP_AGG $nome
     New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
     $url = "$($migliore.Url)/" + ((($nome -split '/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/')
@@ -167,15 +182,18 @@ try {
 
   # 3) sostituisce i file, e per ultimo il numero di versione
   foreach ($nome in $cambiati) {
+    $passo = "copiando $nome"
     $dest = Percorso $BASE $nome
     New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
     Copy-Item (Percorso $TEMP_AGG $nome) $dest -Force
     try { Unblock-File $dest -ErrorAction SilentlyContinue } catch { }
   }
+  $passo = "scrivendo versione.json"
   Copy-Item $migliore.FileJson $VERSIONE -Force
   Remove-Item $TEMP_AGG -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item $SALTATA -Force -ErrorAction SilentlyContinue
 
+  Scrivi-Esito $true $(if ($cambiati.Count) { "aggiornato dal $($migliore.Nome): $($cambiati -join ', ')" } else { "gia' aggiornato" }) $nuova.data
   if ($cambiati.Count) { Ok "Fay Live aggiornato ($($nuova.data)): $($cambiati -join ', ')" }
   else { Ok "Fay Live e' gia' alla versione $($nuova.data)" }
   if ($nuova.note) { Info "Novita': $($nuova.note)" }
@@ -186,7 +204,8 @@ try {
   }
   exit 0
 } catch {
-  Attenzione "Aggiornamento non riuscito ($($_.Exception.Message)): Fay Live parte con la versione che c'era."
+  Attenzione "Aggiornamento non riuscito ($(if ($passo) { "$passo - " })$($_.Exception.Message)): Fay Live parte con la versione che c'era."
+  Scrivi-Esito $false "$(if ($passo) { "$passo - " })$($_.Exception.Message)" $(if ($nuova) { $nuova.data } else { '' })
   try { Remove-Item $TEMP_AGG -Recurse -Force -ErrorAction SilentlyContinue } catch { }
   Start-Sleep -Seconds 3
   exit 0

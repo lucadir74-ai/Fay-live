@@ -264,17 +264,27 @@ function primaUguale(nome, colonne, modello) {
   for (const r of dove) if (colonne.every(c => String(r[c]) === String(modello[c]))) return r;
   return null;
 }
+/* attività di questa accensione, per la scheda da casa (assistenza.html): solo cose fatte su questo
+   PC o dalle postazioni, non quelle arrivate dal cloud */
+const attivita = { modifiche: 0, ultimaModifica: null, cosa: null, fotoNuove: 0, ultimaFotoNuova: null };
+function segnaAttivita(nome, nuova) {
+  attivita.modifiche++; attivita.ultimaModifica = new Date().toISOString(); attivita.cosa = nome;
+  if (nuova) { attivita.fotoNuove++; attivita.ultimaFotoNuova = attivita.ultimaModifica; }
+}
 function salva(nome, riga, daCloud) {
   const k = chiaveDi(nome, riga);
+  const nuovaFoto = nome === "foto" && !tab(nome).has(k);
   if (nome === "foto") { const prec = tab(nome).get(k); if (prec && prec !== riga) disindicizza(nome, prec); }
   stIns.run(nome, k, JSON.stringify(riga)); tab(nome).set(k, riga); indicizza(nome, riga);
   if (!daCloud && SPECCHIATE.has(nome)) stSegna.run(nome, k, "up");
+  if (!daCloud) segnaAttivita(nome, nuovaFoto);
 }
 function elimina(nome, riga, daCloud) {
   for (const [figlio, col] of (FIGLI[nome] || []))
     for (const f of [...tab(figlio).values()]) if (String(f[col]) === String(riga.id)) elimina(figlio, f, daCloud);
   stDel.run(nome, chiaveDi(nome, riga)); tab(nome).delete(chiaveDi(nome, riga)); disindicizza(nome, riga);
   if (!daCloud && SPECCHIATE.has(nome)) stSegna.run(nome, chiaveDi(nome, riga), "del");
+  if (!daCloud) segnaAttivita(nome, false);
 }
 function inTransazione(fn) {
   db.exec("BEGIN");
@@ -1888,6 +1898,35 @@ function versioni() {
   versioniFatte = { t: Date.now(), v: `programma ${prog} · pagina ${pag}` };
   return versioniFatte.v;
 }
+/* Aggiornamento rimasto a metà? Confronta i file del programma con le impronte di versione.json
+   (aggiorna.ps1 lo riscrive solo alla fine) e, per quelli diversi, prova se si possono scrivere
+   (apertura in lettura+scrittura, senza cambiare niente). Più l'esito scritto da aggiorna.ps1. */
+let aggFatto = { t: 0, v: null };
+function statoAggiornamento() {
+  if (Date.now() - aggFatto.t < 300000) return aggFatto.v;
+  const v = { diversi: [], ultimo: null };
+  try {
+    const elenco = JSON.parse(fs.readFileSync(path.join(BASE, "versione.json"), "utf8").replace(/^﻿/, "")).file || {};
+    for (const [nome, impronta] of Object.entries(elenco)) {
+      if (!/^[\w .\/-]+$/.test(nome) || nome.includes("..")) continue;
+      const p = path.join(BASE, nome);
+      let h = "";
+      try { h = crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex"); } catch (_) { h = "manca"; }
+      if (h === String(impronta).toLowerCase()) continue;
+      let scrivibile = "sì";
+      if (h === "manca") scrivibile = "-";
+      else {
+        try { fs.closeSync(fs.openSync(p, "r+")); }
+        catch (e) { scrivibile = e.code === "EPERM" || e.code === "EACCES" ? "no: protetto (sola lettura o antivirus)" : e.code === "EBUSY" ? "no: in uso" : "no: " + (e.code || e.message); }
+      }
+      v.diversi.push({ nome, scrivibile });
+      if (v.diversi.length >= 10) break;
+    }
+  } catch (_) { v.diversi = null; }        // niente versione.json: PC installato a mano
+  try { v.ultimo = JSON.parse(fs.readFileSync(path.join(BASE, "aggiornamento-ultimo.json"), "utf8").replace(/^﻿/, "")); } catch (_) {}
+  aggFatto = { t: Date.now(), v };
+  return v;
+}
 function segnaRegCloud(ok, motivo) {
   const prima = statoRegCloud.collegato ? "ok" : statoRegCloud.motivo;
   statoRegCloud.collegato = ok; statoRegCloud.motivo = ok ? null : motivo;
@@ -1910,7 +1949,8 @@ async function inviaRegistroCloud() {
       fileDaInviare: db.prepare("SELECT COUNT(*) AS n FROM file_da_inviare").get().n,
       richieste: richiesteInCorso(), memoriaMB: Math.round(process.memoryUsage().rss / 1048576),
       windowsAccesoDaMin: Math.round(os.uptime() / 60), codaRegistro: statoRegCloud.coda,
-      avvisi: statoCloud.avvisi.slice(-5), chiuso: motivoChiusura };
+      avvisi: statoCloud.avvisi.slice(-5), chiuso: motivoChiusura,
+      attivita, aggiornamento: statoAggiornamento() };
     const b = await cloudJson("POST", "/rest/v1/centrali?on_conflict=pc",
       [{ pc: pcId, nome_pc: os.hostname(), sede: sedeInCorso(), versione: versioni(), acceso_il: accesoIl, ultimo: ora(), stato }],
       { Prefer: "resolution=merge-duplicates,return=minimal" });

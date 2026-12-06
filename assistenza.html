@@ -107,6 +107,25 @@ function schedaPc(c) {
   if (st.cl !== "ok") r.push(`<div class="riga nota"><i>Ultima situazione nota (${esc(new Date(c.ultimo).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}):</i></div>`);
   if (c.acceso_il) r.push(`<div class="riga nota">Programma acceso il ${esc(new Date(c.acceso_il).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>`);
   if (Array.isArray(s.postazioni)) r.push(`<div class="riga">Postazioni collegate: <b>${s.postazioni.length}</b>${s.postazioni.length ? " — " + esc(s.postazioni.map(p => p.nome || p.ip).join(", ")) : ""}</div>`);
+  if (s.foto != null) r.push(`<div class="riga">Foto su questo PC: <b>${esc(Number(s.foto).toLocaleString("it-IT"))}</b></div>`);
+  const at = s.attivita;            // dal programma del 6 dic n.4: cosa si è fatto da quando è acceso
+  if (at) {
+    if (!at.ultimaModifica) r.push(`<div class="riga wa">Nessuna attività da quando il programma è acceso</div>`);
+    else {
+      const NOMI = { foto: "foto", rulli: "rullo", servizi: "giornata", sedi: "sede", attivita: "azione registrata", impostazioni: "impostazioni", vetrine: "vetrina", vetrina_foto: "vetrina", tavoli: "tavolo" };
+      const q = new Date(at.ultimaModifica);
+      r.push(`<div class="riga">Ultima attività: <b>${oraDi(q)}</b> (${fa(Date.now() - q.getTime())}, ${esc(NOMI[at.cosa] || at.cosa)})</div>`);
+      r.push(`<div class="riga nota">Da quando è acceso: ${at.modifiche === 1 ? "1 modifica" : esc(at.modifiche) + " modifiche"}, ${at.fotoNuove === 1 ? "1 foto nuova" : esc(at.fotoNuove) + " foto nuove"}${at.ultimaFotoNuova ? ` (l'ultima alle ${oraDi(new Date(at.ultimaFotoNuova))})` : ""}</div>`);
+    }
+  }
+  const ag = s.aggiornamento;
+  if (ag) {
+    if (ag.diversi && ag.diversi.length) r.push(`<div class="riga ko">⚠ Aggiornamento rimasto a metà: ${ag.diversi.length === 1 ? "1 file diverso" : ag.diversi.length + " file diversi"} dal numero di versione — ${esc(ag.diversi.map(d => d.scrivibile === "sì" ? d.nome : `${d.nome} (scrivibile: ${d.scrivibile})`).join(", "))}</div>`);
+    if (ag.ultimo) {
+      const u = ag.ultimo, q = new Date(u.t);
+      r.push(`<div class="riga ${u.ok ? "nota" : "ko"}">Ultimo controllo aggiornamenti (${esc(q.toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}): ${u.ok ? "" : "NON riuscito — "}${esc(u.testo)}</div>`);
+    }
+  }
   if (s.discoLiberoGB != null) r.push(`<div class="riga ${s.discoLiberoGB < 15 ? "ko" : s.discoLiberoGB < 40 ? "wa" : ""}">Disco libero: ${esc(s.discoLiberoGB)} GB</div>`);
   const lente = s.richieste && s.richieste.lente || [];
   if (lente.length) r.push(`<div class="riga ko">⏳ ${lente.length === 1 ? "1 richiesta appesa" : lente.length + " richieste appese"}: ${esc(lente.map(l => `${l.metodo} ${l.percorso} (${l.secondi} s, ${l.chi})`).join(" · "))}</div>`);
