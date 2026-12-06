@@ -40,7 +40,7 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 - **Spia delle lentezze nel programma del centrale:** il guardiano dei blocchi scriveva solo i fermi di almeno 4 s di fila; al Christmas il programma restava occupato a tratti più corti e nel registro non c'era niente. Ora ogni episodio con almeno 1,5 s di fila (o 3 s in tutto) diventa una riga `[LENTO]`: quanto è durato, la CPU di tutto il PC e quella di Fay Live (se il PC è pieno e Fay Live no, il colpo è di un altro programma: antivirus, Windows Update…), i lavori e le richieste in corso o appena finite. La pagina /registro la spiega; la riga «ha visto PC centrale LENTO» delle pagine si aggancia a quella.
 - Pagina nuova con programma vecchio: funziona (il segno «lento» in più viene ignorato).
 - Prova nella copia di prova: programma fermato 12 s → fascia arancione LENTO e righe [BLOCCO], [PAGINA] «LENTO per 7 s», [LENTO]; programma spento → fascia rossa dopo ~6 s. Programma rallentato a tratti di 3,6 s per 20 s → [LENTO] 22 s, nessun [BLOCCO] (come al Christmas), pagina con la fascia arancione «pagina in attesa».
-- **Da fare a casa:** copiare `programma/server.mjs` anche in FayLive-Unico, altrimenti il prossimo `prepara-aggiornamento.ps1` lo riporterebbe indietro.
+- **`prepara-aggiornamento.ps1` non torna più indietro:** se FayLive-Unico è a una versione più vecchia del sito si ferma, dice quali file cancellerebbe e non cambia niente (per aggiornarla: aprire Fay Live da FayLive-Unico con internet); `-Forza` per passare sopra. Il numero nuovo ora supera anche quello già sul sito (prima partiva da quello di FayLive-Unico e poteva uscire uguale, e i portatili non lo prendevano).
 
 ### 6 dic 2026 – pagina 6 dic (4) – da provare
 

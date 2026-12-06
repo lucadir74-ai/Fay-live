@@ -9,6 +9,7 @@
 param(
   [string]$Sorgente = 'C:\Users\ASUS\FayLive-Unico',
   [string]$Note = '',
+  [switch]$Forza,                # solo se sai cosa fai: copia anche da una FayLive-Unico piu' vecchia del sito
   [string]$Destinazione = ''     # solo per le prove: di solito la cartella "programma" del sito
 )
 $ErrorActionPreference = 'Stop'
@@ -30,6 +31,25 @@ foreach ($ps in 'rete.ps1', 'rete-admin.ps1', 'aggiorna.ps1') {
   if ($err -and $err.Count) { throw "$ps ha un errore: $($err[0].Message)" }
 }
 
+# (6 dic) MAI TORNARE INDIETRO. Dal 29 nov il programma e' stato corretto anche direttamente nella
+# cartella "programma" del sito (n.2 ... n.6) e FayLive-Unico restava indietro: lanciare questo script
+# avrebbe rimesso sul sito i file vecchi, cancellando le correzioni, e con un numero di versione
+# che i portatili potevano anche scartare. Ora, se FayLive-Unico e' piu' vecchia del sito, ci si ferma.
+$numeroDi = { param($cartella) try { [long](([IO.File]::ReadAllText((Join-Path $cartella 'versione.json')) | ConvertFrom-Json).versione) } catch { [long]0 } }
+$nQui = & $numeroDi $Sorgente
+$nSito = & $numeroDi $DEST
+if ($nQui -lt $nSito -and -not $Forza) {
+  $diversi = @($elenco | Where-Object {
+    $q = Join-Path $Sorgente ($_ -replace '/', '\'); $s = Join-Path $DEST ($_ -replace '/', '\')
+    (Test-Path $s) -and (Test-Path $q) -and ((Get-FileHash -Algorithm SHA256 $q).Hash -ne (Get-FileHash -Algorithm SHA256 $s).Hash) })
+  Write-Host ""
+  Write-Host "  FERMO: FayLive-Unico e' alla versione $nQui, il sito alla $nSito (piu' nuova)." -ForegroundColor Red
+  if ($diversi.Count) { Write-Host "  Copiando da qui si cancellerebbero le correzioni del sito in: $($diversi -join ', ')" -ForegroundColor Red }
+  Write-Host "  Prima aggiorna FayLive-Unico: apri Fay Live da quella cartella con internet (si aggiorna da solo)," -ForegroundColor Yellow
+  Write-Host "  poi rifai le tue modifiche e rilancia questo script. Non e' stato cambiato niente." -ForegroundColor Yellow
+  exit 1
+}
+
 if (Test-Path $DEST) { Get-ChildItem $DEST -Force | Where-Object Name -ne '.gitattributes' | Remove-Item -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $DEST | Out-Null
 # i file vanno sul sito byte per byte (senza conversioni degli a capo), se no le impronte non tornano
@@ -47,8 +67,9 @@ foreach ($nome in $elenco) {
 
 # numero di versione: AAAAMMGG + progressivo del giorno (2026111301, 2026111302...)
 $oggi = [long](Get-Date -Format 'yyyyMMdd') * 100
-$prima = [long]0
-try { $prima = [long](([IO.File]::ReadAllText((Join-Path $Sorgente 'versione.json')) | ConvertFrom-Json).versione) } catch { }
+# il numero nuovo deve superare sia quello di FayLive-Unico sia quello gia' sul sito (letto prima di
+# svuotare la cartella), altrimenti i portatili non lo prendono come versione nuova
+$prima = [Math]::Max($nQui, $nSito)
 $numero = [Math]::Max($oggi + 1, $prima + 1)
 $mesi = 'gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'
 $d = Get-Date
