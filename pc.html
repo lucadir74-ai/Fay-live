@@ -1373,7 +1373,7 @@ const state = {
   rulloStats: {},         // lettera -> {omaggi, scarti, file_venduti}  (scritti a mano nel report)
   selection: new Set(),   // ids in ordine di inserimento (Set preserva ordine)
   activeLetter: null,     // null = tutte
-  ancoraSel: null,        // indice del primo clic, per shift+clic
+  ancoraSel: null,        // id della foto del primo clic, per shift+clic
   focusIdx: -1,
   filter: "",
   lightboxIdx: -1,
@@ -4831,13 +4831,24 @@ function paintVisible(){
          compariva "♥ Segnata" senza che nessuno l'avesse voluta. Ora il secondo clic
          non tocca la selezione, e il doppio clic annulla anche il primo: aprire una
          foto lascia la selezione esattamente com'era. */
-      el.onclick=(e)=>{ if(e && e.detail>1){ state.focusIdx=i; return; }
-        if(e && e.shiftKey && state.ancoraSel!=null){ selIntervallo(state.ancoraSel, i); state.focusIdx=i; paintVisible(); return; }
-        state.focusIdx=i; state.ancoraSel=i; toggleSel(p); paintVisible(); };
-      el.ondblclick=()=>{ state.focusIdx=i; toggleSel(p); paintVisible(); openLightbox(i); };
+      /* (6 dic) STAMPAVA FOTO NON SELEZIONATE (Christmas). Le caselle si riusano per
+         posizione: quando arrivano foto dal cloud fuori ordine (l'altra postazione importa)
+         il rullo si riordina e nella stessa casella compare un'ALTRA foto. Il clic però
+         restava legato alla foto di prima: si vedeva X, si selezionava Y, e Y andava in
+         stampa. Ora il clic usa sempre la foto disegnata adesso nella casella (el._p). */
+      el.onclick=(e)=>{ const q=el._p; if(!q) return;
+        if(e && e.detail>1){ state.focusIdx=i; return; }
+        if(e && e.shiftKey && state.ancoraSel!=null){
+          // l'ancora è la FOTO del primo clic, non la sua posizione (che può essere cambiata)
+          const a = filteredPhotos().findIndex(x=>x.id===state.ancoraSel);
+          if(a>=0){ selIntervallo(a, i); state.focusIdx=i; paintVisible(); return; }
+        }
+        state.focusIdx=i; state.ancoraSel=q.id; toggleSel(q); paintVisible(); };
+      el.ondblclick=()=>{ const q=el._p; if(!q) return; state.focusIdx=i; toggleSel(q); paintVisible(); openLightbox(i); };
       el.oncontextmenu=(e)=>{ e.preventDefault(); state.focusIdx=i; openLightbox(i); };
       spacer.append(el); cellPool.set(i,el);
     }
+    el._p = p;                      // la foto che la casella mostra adesso: la usa il clic
     el.style.left=(PADX+(i%cols)*(CELL+GAP))+"px";
     el.style.top =(PADX+Math.floor(i/cols)*(CELL+GAP))+"px";
     el.classList.toggle("sel", state.selection.has(p.id));
@@ -9663,7 +9674,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "6 dic 2026 (3)";
+const VERSIONE = "6 dic 2026 (4)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – pagina 6 dic (4) – da provare
+
+- **Stampava foto non selezionate (Christmas):** le caselle della griglia si riusano per posizione. Quando arrivano foto dal cloud fuori ordine (l'altra postazione sta importando lo stesso rullo) il rullo si riordina e nella stessa casella compare un'altra foto, ma il clic restava legato a quella di prima: si vedeva una foto, se ne selezionava un'altra (che non si vedeva spuntata) e in stampa usciva quella. Ora il clic usa sempre la foto che la casella mostra in quel momento; anche l'ancora del Maiusc+clic ricorda la foto e non la posizione.
+- Prova nel browser: rullo A-001, 002, 004, 005; arriva dal cloud la A-003 e si clicca la casella che la mostra → prima selezionava A-004, ora A-003.
+
 ### 6 dic 2026 – programma n.5 (2026120605) + pagina 6 dic (3) – da provare
 
 - **Il report sale sempre**, su tutti i PC centrali, anche con il cloud automatico spento: sedi, giornate, rulli, numeri delle foto, attività. Niente tasto.
