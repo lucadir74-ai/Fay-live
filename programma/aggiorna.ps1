@@ -60,7 +60,10 @@ function Controlla-File($f) {
   } elseif ($est -eq '.mjs') {
     $node = Join-Path $BASE 'node\node.exe'
     if (-not (Test-Path $node)) { $node = (Get-Command node -ErrorAction SilentlyContinue).Source }
-    if ($node) {
+    # (6 dic) su Windows 7/8 node non parte affatto (serve Windows 10): il controllo fallirebbe
+    # sempre e la postazione non riceverebbe piu' nessun aggiornamento. Li' il programma del
+    # centrale non gira comunque, quindi si salta il controllo (l'impronta e' gia' verificata).
+    if ($node -and [Environment]::OSVersion.Version.Major -ge 10) {
       $vecchia = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
       $out = & $node --check $f 2>&1; $codice = $LASTEXITCODE
       $ErrorActionPreference = $vecchia

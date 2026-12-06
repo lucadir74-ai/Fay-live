@@ -1,12 +1,12 @@
 {
-    "versione":  2026120601,
-    "data":  "6 dic 2026 n.1",
-    "note":  "Registro dei problemi anche sul cloud: da casa si vede cosa succede al PC centrale (fay-live.vercel.app/assistenza.html), anche con il cloud automatico spento",
+    "versione":  2026120602,
+    "data":  "6 dic 2026 n.2",
+    "note":  "Sui PC con Windows 7/8 il tasto 1 spiega che possono fare solo da postazione (prima il centrale partiva e si fermava subito con un messaggio in inglese); questi PC ricevono gli aggiornamenti anche quando cambia il programma del centrale",
     "file":  {
                  "server.mjs":  "46e7d062987132324c1d8af425402d4ee9d5bd65d978e6fb0514790b7f189c67",
-                 "rete.ps1":  "ad0d293041f5ce3d402280493a9a5626d24e35523d5f4a095325f771766a6c21",
+                 "rete.ps1":  "7c249de8c3a28cbc65d3fbafed1fa9d73c8c2143cb31186fb855dd094125c305",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
-                 "aggiorna.ps1":  "9ff09707be1735177b307801ee6e0b27392bc5ceb6e7604a462e521b66e11f31",
+                 "aggiorna.ps1":  "8a7bfae147baf84c8a614d8b99a898106cc132bdeab6ed54c2762e82abd75451",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
                  "_motore.bat":  "71d3df2c77e5de3a68ee7faeb271c191b92790298600ab76173ee852400c72b3",
                  "Cloud.bat":  "1c5cef6b6009c2c290390ccc4277107d979f38c0f0d63744572902970de3cca0",

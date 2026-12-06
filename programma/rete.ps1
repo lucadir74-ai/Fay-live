@@ -549,6 +549,14 @@ function Scelta-Ruolo {
   Write-Host "  2 = POSTAZIONE    (si collega al PC centrale, vede e stampa)"
   Write-Host ""
   Write-Host "  Premi 1 oppure 2 (Esc per uscire)"
+  # (6 dic) Il motore del PC centrale (node) funziona solo da Windows 10 in su: sui portatili
+  # vecchi (Windows 7/8) partiva, scriveva un avviso in inglese e si fermava subito. Li' il
+  # tasto 1 ora spiega che quel PC puo' fare solo da postazione (che node non lo usa).
+  $vecchio = [Environment]::OSVersion.Version.Major -lt 10
+  if ($vecchio) {
+    Write-Host ""
+    Write-Host "  (Questo PC ha un Windows vecchio: puo' fare solo da POSTAZIONE, tasto 2.)" -ForegroundColor Yellow
+  }
   $prep = Preparato
   if (-not $prep) {
     Write-Host ""
@@ -557,6 +565,14 @@ function Scelta-Ruolo {
   }
   while ($true) {
     $k = [Console]::ReadKey($true)
+    if ($k.KeyChar -eq '1' -and $vecchio) {
+      Write-Host ""
+      Write-Host "  [X] Questo PC non puo' fare da PC centrale: serve Windows 10 o 11." -ForegroundColor Red
+      Info "Come PC centrale usa un portatile piu' nuovo. Questo puo' fare da postazione: premi 2."
+      Write-Host ""
+      Write-Host "  Premi 2 (Esc per uscire)"
+      continue
+    }
     if ($k.KeyChar -eq '1') { exit 10 }
     if ($k.KeyChar -eq '2') { exit 20 }
     if ($k.Key -eq 'Escape') { exit 1 }
