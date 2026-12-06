@@ -1,9 +1,9 @@
 {
-    "versione":  2026120302,
-    "data":  "3 dic 2026 n.2",
-    "note":  "Stampante: oltre alla DNP ora e\u0027 accettata anche la Mitsubishi (niente piu\u0027 avviso giallo all\u0027avvio)",
+    "versione":  2026120601,
+    "data":  "6 dic 2026 n.1",
+    "note":  "Registro dei problemi anche sul cloud: da casa si vede cosa succede al PC centrale (fay-live.vercel.app/assistenza.html), anche con il cloud automatico spento",
     "file":  {
-                 "server.mjs":  "9612ddf114344c46cb01a33918441bfd87965dfa34abd2a7e80ca1dc9826f2df",
+                 "server.mjs":  "46e7d062987132324c1d8af425402d4ee9d5bd65d978e6fb0514790b7f189c67",
                  "rete.ps1":  "ad0d293041f5ce3d402280493a9a5626d24e35523d5f4a095325f771766a6c21",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "9ff09707be1735177b307801ee6e0b27392bc5ceb6e7604a462e521b66e11f31",

@@ -50,17 +50,23 @@ function scriviRegistro(testo) {
   const d = new Date();
   try { fs.appendFileSync(path.join(REGISTRO, giornoDi(d) + ".txt"), oraDi(d) + "  " + testo + "\r\n"); } catch (_) {}
 }
+/* (6 dic) quello che va nel registro va anche in una coda per il cloud (vedi REGISTRO SUL CLOUD
+   più sotto): così da casa si vede cosa succede al centrale senza disturbare chi lavora. */
+const codaCloud = [];
+let regCloudSpento = process.env.FAY_REGISTRO_CLOUD === "0";
+const accodaCloud = (tipo, testo, e) => { if (!regCloudSpento && codaCloud.length < 5000) codaCloud.push({ t: (e && e.t) || Date.now(), tipo, testo, e }); };
 /* un fatto importante: tipo = avvio | chiuso | spento | blocco | pagina | errore */
 function evento(tipo, testo, extra) {
   const e = Object.assign({ t: Date.now(), tipo, testo }, extra || {});
   try { fs.appendFileSync(path.join(REGISTRO, "eventi.jsonl"), JSON.stringify(e) + "\n"); } catch (_) {}
+  accodaCloud(tipo, testo, e);
   scriviRegistro(`[${tipo.toUpperCase()}] ${testo}`);
 }
 { // la finestra nera si copia nel file: PRIMA nel file, poi a schermo (se lo schermo si ferma, il file c'è già)
   const testoDi = a => a.map(x => typeof x === "string" ? x : (x && x.stack) || util.inspect(x, { depth: 3 })).join(" ");
   for (const k of ["log", "error", "warn"]) {
     const orig = console[k].bind(console);
-    console[k] = (...a) => { const t = testoDi(a).trim(); if (t) scriviRegistro(t); orig(...a); };
+    console[k] = (...a) => { const t = testoDi(a).trim(); if (t) { scriviRegistro(t); accodaCloud("riga", t); } orig(...a); };
   }
   // pulizia: via i giorni più vecchi di 60, e eventi.jsonl non oltre ~2 MB
   try {
@@ -99,9 +105,9 @@ function avviaRegistro() {
   evento("avvio", `Programma acceso (Windows acceso da ${Math.round(os.uptime() / 60)} minuti, node ${process.version})`);
 }
 const battito = () => { try { fs.writeFileSync(BATTITO, String(Date.now())); } catch (_) {} };
-let chiusuraDetta = false;
+let chiusuraDetta = false, motivoChiusura = null;
 function chiusura(motivo) {
-  if (chiusuraDetta || !registroAttivo) return; chiusuraDetta = true;
+  if (chiusuraDetta || !registroAttivo) return; chiusuraDetta = true; motivoChiusura = motivo;
   evento("chiuso", motivo);
   try { fs.writeFileSync(BATTITO, "chiuso " + Date.now()); } catch (_) {}
 }
@@ -1556,8 +1562,10 @@ async function comandiCentrale(req, res, url) {
    ma NON spegne il PC centrale a metà servizio. */
 function erroreImprevisto(e) {
   console.log("  ⚠ errore imprevisto (il PC centrale continua):", e && e.stack || e);
-  try { fs.appendFileSync(path.join(REGISTRO, "eventi.jsonl"), JSON.stringify({ t: Date.now(), tipo: "errore",
-    testo: "Errore imprevisto nel programma: " + String(e && e.message || e).slice(0, 300), dettaglio: String(e && e.stack || "").slice(0, 1500) }) + "\n"); } catch (_) {}
+  const ev = { t: Date.now(), tipo: "errore",
+    testo: "Errore imprevisto nel programma: " + String(e && e.message || e).slice(0, 300), dettaglio: String(e && e.stack || "").slice(0, 1500) };
+  try { fs.appendFileSync(path.join(REGISTRO, "eventi.jsonl"), JSON.stringify(ev) + "\n"); } catch (_) {}
+  accodaCloud("errore", ev.testo, ev);
 }
 process.on("uncaughtException", erroreImprevisto);
 process.on("unhandledRejection", erroreImprevisto);
@@ -1760,6 +1768,9 @@ button,a.b{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid #999
 details summary{cursor:pointer;color:#555;font-size:13px}</style></head><body><main>
 <h1>Registro problemi del PC centrale</h1>
 <p class="nota">Ultimi 14 giorni · ${accensioni} accensioni del programma · i più recenti in alto. Ogni riga dice cosa è successo, il motivo più probabile e cosa fare.</p>
+<p class="nota">Registro sul cloud (si vede da casa su fay-live.vercel.app/assistenza.html): ${
+  !statoRegCloud.acceso ? "spento" : statoRegCloud.collegato ? `collegato, ultimo invio alle ${oraDi(new Date(statoRegCloud.ultimoInvio))}`
+  : esc(statoRegCloud.motivo || "in attesa del primo invio")}${statoRegCloud.coda ? ` · ${statoRegCloud.coda} righe in attesa` : ""} · nome di questo PC: ${esc(os.hostname())}</p>
 <p><button id="copia">Copia per l'assistenza</button> <a class="b" href="/registro">Aggiorna</a></p>`;
   if (!righe.length) html += `<div class="c"><span class="t">Nessun problema registrato.</span></div>`;
   let giornoPrima = "";
@@ -1802,6 +1813,145 @@ async function registroDaPagina(req, res) {
   return json(res, 200, { ok: true });
 }
 
+/* ---------------- REGISTRO SUL CLOUD (6 dic) ----------------
+   Per capire da casa cosa succede al PC centrale, senza disturbare chi lavora:
+   · ogni minuto il centrale manda al cloud un "battito" (tabella centrali): sede, versioni,
+     postazioni collegate, disco libero, cose ancora da inviare, richieste lente;
+   · e il registro (tabella centrali_registro): i fatti (avvio, blocco, FERMO, errori...) con
+     il perché e cosa fare, più le righe della finestra nera.
+   Va anche con il cloud automatico SPENTO: sono poche righe di testo, niente foto né dati delle
+   giornate. Senza internet la coda resta su questo PC (in centrale.db, al massimo 20.000 righe:
+   se serve si buttano prima le righe più vecchie della finestra nera) e sale quando la linea
+   torna. Gli indirizzi email nel testo si mascherano.
+   Si guarda da https://fay-live.vercel.app/assistenza.html — si spegne con FAY_REGISTRO_CLOUD=0.
+   Le tabelle si creano una volta con strumenti\registro-remoto.sql (nel sito). */
+db.exec("CREATE TABLE IF NOT EXISTS registro_cloud (n INTEGER PRIMARY KEY AUTOINCREMENT, t INTEGER, tipo TEXT, testo TEXT, dati TEXT)");
+const REG_CLOUD_MS = Number(process.env.FAY_REGISTRO_CLOUD_MS || 60000);
+const REG_CLOUD_MAX = Number(process.env.FAY_REGISTRO_CLOUD_MAX || 20000);
+const statoRegCloud = { acceso: false, collegato: false, ultimoInvio: null, motivo: null, inviate: 0, coda: 0 };
+const pcId = (() => {
+  const r = db.prepare("SELECT v FROM stato WHERE k = 'pc_id'").get();
+  if (r) return r.v;
+  const id = crypto.randomUUID();
+  db.prepare("INSERT INTO stato (k, v) VALUES ('pc_id', ?)").run(id);
+  return id;
+})();
+const maschera = s => String(s == null ? "" : s).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "***@***");
+const stCodaIns = db.prepare("INSERT INTO registro_cloud (t, tipo, testo, dati) VALUES (?, ?, ?, ?)");
+const qCodaN = db.prepare("SELECT COUNT(*) AS n FROM registro_cloud");
+/* dalla memoria al disco (ogni 10 s e alla chiusura): se il programma si spegne di colpo si perdono
+   al massimo 10 secondi, che comunque restano nel file di testo del registro */
+function salvaCodaCloud() {
+  if (!codaCloud.length) return;
+  if (db.isTransaction) return;                  // c'è un salvataggio a metà: si riprova al giro dopo
+  const lista = codaCloud.splice(0);
+  const eventi = lista.some(x => x.tipo !== "riga") ? leggiEventi(1) : [];
+  try {
+    db.exec("BEGIN");
+    for (const x of lista) {
+      let dati = null;
+      if (x.e) {
+        const d = Object.assign({}, x.e); delete d.t; delete d.tipo; delete d.testo;
+        if (x.tipo !== "riga" && x.tipo !== "avvio") {
+          try { const s = spiega(x.e, eventi); if (s) d.spiega = { grave: !!s.grave, titolo: s.titolo, perche: s.perche, fare: s.fare }; } catch (_) {}
+        }
+        let j = maschera(JSON.stringify(d));
+        if (j.length > 8000) j = JSON.stringify({ troppo_lungo: true, spiega: d.spiega });
+        dati = j;
+      }
+      stCodaIns.run(x.t, x.tipo, maschera(x.testo).slice(0, 1000), dati);
+    }
+    const n = qCodaN.get().n;
+    if (n > REG_CLOUD_MAX)       // troppa coda (giorni senza linea): via prima le righe della finestra nera più vecchie
+      db.prepare("DELETE FROM registro_cloud WHERE n IN (SELECT n FROM registro_cloud ORDER BY (tipo = 'riga') DESC, n LIMIT ?)").run(n - REG_CLOUD_MAX);
+    db.exec("COMMIT");
+  } catch (_) { try { db.exec("ROLLBACK"); } catch (_) {} }
+}
+process.on("exit", () => { try { salvaCodaCloud(); } catch (_) {} });
+function sedeInCorso() {
+  let g = null, gQui = null;
+  for (const s of tab("servizi").values()) {
+    if (!g || String(s.data_servizio) > String(g.data_servizio)) g = s;
+    if (sedeQui(s.sede_id) && (!gQui || String(s.data_servizio) > String(gQui.data_servizio))) gQui = s;
+  }
+  g = gQui || g;
+  if (!g) return null;
+  const sd = tab("sedi").get(String(g.sede_id));
+  return (sd ? sd.nome : "?") + (String(g.data_servizio) === giornoDi(new Date()) ? "" : ` (ultima giornata ${g.data_servizio})`);
+}
+let versioniFatte = { t: 0, v: "" };
+function versioni() {
+  if (Date.now() - versioniFatte.t < 300000) return versioniFatte.v;
+  let prog = "?", pag = "?";
+  try { prog = JSON.parse(fs.readFileSync(path.join(BASE, "versione.json"), "utf8").replace(/^﻿/, "")).data || "?"; } catch (_) {}
+  try { const m = /const VERSIONE\s*=\s*"([^"]+)"/.exec(fs.readFileSync(path.join(PAGINE, "pc.html"), "utf8")); if (m) pag = m[1]; } catch (_) {}
+  versioniFatte = { t: Date.now(), v: `programma ${prog} · pagina ${pag}` };
+  return versioniFatte.v;
+}
+function segnaRegCloud(ok, motivo) {
+  const prima = statoRegCloud.collegato ? "ok" : statoRegCloud.motivo;
+  statoRegCloud.collegato = ok; statoRegCloud.motivo = ok ? null : motivo;
+  if (ok) statoRegCloud.ultimoInvio = ora();
+  const adesso = ok ? "ok" : motivo;
+  if (adesso === prima) return;                  // nella finestra nera solo quando cambia qualcosa
+  if (ok) console.log("  ☁ Registro sul cloud: collegato (da casa: fay-live.vercel.app/assistenza.html)");
+  else console.log(`  · Registro sul cloud non inviato: ${motivo}. Resta su questo PC e sale quando si può.`);
+}
+let regCloudInCorso = false, accesoIl = null;
+async function inviaRegistroCloud() {
+  if (regCloudInCorso || regCloudSpento) return;
+  regCloudInCorso = true;
+  try {
+    salvaCodaCloud();
+    statoRegCloud.coda = qCodaN.get().n;
+    const stato = { postazioni: postazioniVive(), discoLiberoGB: discoLiberoGB(), foto: tab("foto").size,
+      cloudAuto: cloudAuto(), cloudOnline: statoCloud.online, ultimoContattoCloud: statoCloud.ultimoContatto,
+      daInviare: db.prepare("SELECT COUNT(*) AS n FROM da_inviare").get().n,
+      fileDaInviare: db.prepare("SELECT COUNT(*) AS n FROM file_da_inviare").get().n,
+      richieste: richiesteInCorso(), memoriaMB: Math.round(process.memoryUsage().rss / 1048576),
+      windowsAccesoDaMin: Math.round(os.uptime() / 60), codaRegistro: statoRegCloud.coda,
+      avvisi: statoCloud.avvisi.slice(-5), chiuso: motivoChiusura };
+    const b = await cloudJson("POST", "/rest/v1/centrali?on_conflict=pc",
+      [{ pc: pcId, nome_pc: os.hostname(), sede: sedeInCorso(), versione: versioni(), acceso_il: accesoIl, ultimo: ora(), stato }],
+      { Prefer: "resolution=merge-duplicates,return=minimal" });
+    if (!b.ok) return segnaRegCloud(false, b.stato === 404 ? "sul cloud manca la tabella «centrali» (va creata una volta)" : `il cloud risponde ${b.stato} ${spiegaErrore(b)}`.trim());
+    for (let giro = 0; giro < 20 && !regCloudSpento; giro++) {
+      const righe = db.prepare("SELECT n, t, tipo, testo, dati FROM registro_cloud ORDER BY n LIMIT 500").all();
+      if (!righe.length) break;
+      const perCloud = r => { let d = null; try { d = r.dati ? JSON.parse(r.dati) : null; } catch (_) { d = { testo: r.dati }; }
+        return { pc: pcId, n: r.n, t: new Date(r.t).toISOString(), tipo: r.tipo, testo: r.testo, dati: d }; };
+      const manda = lista => cloudJson("POST", "/rest/v1/centrali_registro?on_conflict=pc,n", lista.map(perCloud),
+        { Prefer: "resolution=ignore-duplicates,return=minimal" });
+      const w = await manda(righe);
+      if (!w.ok) {
+        if (w.stato === 404) return segnaRegCloud(false, "sul cloud manca la tabella «centrali_registro» (va creata una volta)");
+        if (w.stato !== 400 && w.stato !== 422) return segnaRegCloud(false, `il cloud risponde ${w.stato} ${spiegaErrore(w)}`.trim());
+        // una riga che il cloud non vuole non deve fermare tutte le altre: si riprova una per una
+        for (const r of righe) {
+          const u = await manda([r]);
+          if (!u.ok && u.stato !== 400 && u.stato !== 422) return segnaRegCloud(false, `il cloud risponde ${u.stato}`);
+          if (!u.ok) process.stdout.write(`  · riga ${r.n} del registro rifiutata dal cloud: ${spiegaErrore(u)}\n`);
+          db.prepare("DELETE FROM registro_cloud WHERE n = ?").run(r.n);
+        }
+      } else db.prepare("DELETE FROM registro_cloud WHERE n <= ?").run(righe[righe.length - 1].n);
+      statoRegCloud.inviate += righe.length;
+    }
+    statoRegCloud.coda = qCodaN.get().n;
+    segnaRegCloud(true);
+  } catch (e) {
+    segnaRegCloud(false, "niente internet");
+  } finally { regCloudInCorso = false; }
+}
+function avviaRegistroCloud() {
+  accesoIl = ora();
+  if (process.env.FAY_TEST === "1" && !process.env.FAY_CLOUD_URL) regCloudSpento = true;   // prove senza cloud
+  if (regCloudSpento) { codaCloud.length = 0; return; }
+  statoRegCloud.acceso = true;
+  setInterval(salvaCodaCloud, 10000).unref();
+  setTimeout(inviaRegistroCloud, 5000);
+  setInterval(inviaRegistroCloud, REG_CLOUD_MS).unref();
+}
+
 /* ---------------- AGGIORNAMENTO DELLE POSTAZIONI ----------------
    All'avvio ogni portatile lancia aggiorna.ps1: se il sito ha una versione più nuova del
    programma (server.mjs, rete.ps1, .bat…) la scarica. Le postazioni di solito non hanno
@@ -1840,7 +1990,9 @@ const server = http.createServer(async (req, res) => {
       json(res, 200, { ok: true });
       console.log("  Fay Live e' stato chiuso: chiudo anche il PC centrale.");
       chiusura("Fay Live chiuso dalla sua finestra: chiuso anche il PC centrale");
-      setTimeout(() => process.exit(77), 300);
+      // (6 dic) prima di uscire si prova a mandare al cloud l'ultima parte del registro (al massimo 2 s)
+      Promise.race([new Promise(r => setTimeout(r, 300)).then(() => inviaRegistroCloud()), new Promise(r => setTimeout(r, 2000))])
+        .finally(() => process.exit(77));
       return;
     }
     if (url.pathname === "/stato") return json(res, 200, { centrale: true, ora: ora(), foto: tab("foto").size,
@@ -1848,7 +2000,7 @@ const server = http.createServer(async (req, res) => {
       discoLiberoGB: discoLiberoGB(),
       daInviare: db.prepare("SELECT COUNT(*) AS n FROM da_inviare").get().n,
       fileDaInviare: db.prepare("SELECT COUNT(*) AS n FROM file_da_inviare").get().n, avvisi: statoCloud.avvisi,
-      richieste: richiesteInCorso() });
+      richieste: richiesteInCorso(), registroCloud: statoRegCloud });
     if (url.pathname === "/registro") {
       if (req.method === "POST") return await registroDaPagina(req, res);
       const g = url.searchParams.get("giorno");
@@ -1903,6 +2055,7 @@ function cloudInSottofondo() {
 }
 server.listen(PORTA, "0.0.0.0", () => {
   avviaRegistro();
+  avviaRegistroCloud();
   cloudInSottofondo();
   console.log("");
   console.log("  FAY LIVE — PC CENTRALE acceso");

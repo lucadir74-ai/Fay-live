@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fay Live — assistenza PC centrali</title>
+<style>
+  :root{--sf:#f4f4f2;--card:#fff;--tx:#222;--mu:#666;--ok:#2e7d32;--ko:#c62828;--wa:#e65100;--li:#ddd}
+  *{box-sizing:border-box}
+  body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;background:var(--sf);color:var(--tx)}
+  main{max-width:1000px;margin:0 auto;padding:14px}
+  h1{font-size:21px;margin:4px 0 2px}
+  h2{font-size:17px;margin:20px 0 8px}
+  .nota{color:var(--mu);font-size:13px;margin:2px 0}
+  .barra{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}
+  button,select,input{font:inherit;padding:6px 11px;border-radius:8px;border:1px solid #aaa;background:#fff;color:var(--tx);cursor:pointer}
+  button.on{background:#222;color:#fff;border-color:#222}
+  .pcs{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}
+  .pc{background:var(--card);border-radius:12px;padding:12px 14px;border:2px solid transparent;cursor:pointer}
+  .pc.sel{border-color:#222}
+  .pc .n{font-weight:650;font-size:16px}
+  .spia{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:middle;background:#9e9e9e}
+  .spia.ok{background:var(--ok)} .spia.wa{background:var(--wa)}
+  .riga{margin:3px 0;font-size:14px}
+  .ko{color:var(--ko);font-weight:600} .wa{color:var(--wa);font-weight:600} .okt{color:var(--ok)}
+  .ev{background:var(--card);border-radius:10px;padding:9px 13px;margin:7px 0;border-left:5px solid #bbb}
+  .ev.g{border-left-color:var(--ko)} .ev.av{border-left-color:var(--ok)}
+  .ev .t{font-weight:600} .ev .o{color:var(--mu);font-weight:400;margin-right:8px}
+  .ev p{margin:4px 0 0} .ev .f{color:#1b5e20}
+  pre{white-space:pre-wrap;word-break:break-word;background:var(--card);padding:10px;border-radius:8px;font-size:12px;margin:6px 0}
+  #nera{background:#111;color:#ddd;max-height:70vh;overflow:auto}
+  details summary{cursor:pointer;color:#555;font-size:13px}
+  .vuoto{color:var(--mu);padding:10px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Fay Live — PC centrali</h1>
+  <p class="nota">Cosa succede ai PC centrali degli eventi, visto da qui. Si aggiorna da solo ogni 30 secondi. Guardare non disturba chi lavora.</p>
+  <div id="pcs" class="pcs"><div class="vuoto">Carico…</div></div>
+
+  <div id="dettaglio" hidden>
+    <h2 id="titolo"></h2>
+    <div class="barra">
+      <button id="bProblemi" class="on">Fatti e problemi</button>
+      <button id="bNera">Finestra nera</button>
+      <input type="date" id="giorno">
+      <label class="nota"><input type="checkbox" id="soloGravi"> solo i problemi gravi</label>
+      <button id="bCopia">Copia per l'assistenza</button>
+    </div>
+    <div id="registro"></div>
+  </div>
+  <p class="nota" id="agg"></p>
+</main>
+<script>
+const Q = new URLSearchParams(location.search);
+const SB_URL = Q.get("cloud") || "https://uqaddhbayyhudbmqixic.supabase.co";
+const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const due = n => String(n).padStart(2, "0");
+const giornoDi = d => `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}`;
+const oraDi = d => `${due(d.getHours())}:${due(d.getMinutes())}:${due(d.getSeconds())}`;
+function fa(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 90) return `${s} s fa`;
+  const m = Math.round(s / 60); if (m < 90) return `${m} min fa`;
+  const h = Math.round(m / 60); if (h < 36) return `${h} ore fa`;
+  return `${Math.round(h / 24)} giorni fa`;
+}
+async function leggi(percorso) {
+  const r = await fetch(SB_URL + "/rest/v1/" + percorso, { headers: { apikey: SB_KEY, Authorization: "Bearer " + SB_KEY }, cache: "no-store" });
+  if (!r.ok) { let t = ""; try { t = (await r.json()).message || ""; } catch (_) {} throw new Error(`il cloud risponde ${r.status} ${t}`); }
+  return r.json();
+}
+
+let centrali = [], scelto = Q.get("pc") || localStorage.getItem("assistenzaPc") || null, vista = "problemi", ultimoTesto = "";
+$("giorno").value = giornoDi(new Date());
+
+function statoDi(c) {
+  const passato = Date.now() - new Date(c.ultimo).getTime();
+  const s = c.stato || {};
+  if (passato < 3 * 60000 && !s.chiuso) return { cl: "ok", testo: `acceso · ultimo segnale ${fa(passato)}` };
+  if (s.chiuso) return { cl: "", testo: `chiuso ${fa(passato)}: ${s.chiuso}` };
+  if (passato < 15 * 60000) return { cl: "wa", testo: `nessun segnale da ${fa(passato).replace(" fa", "")}: senza internet, bloccato o spento` };
+  return { cl: "", testo: `nessun segnale da ${fa(passato).replace(" fa", "")} (spento o senza internet)` };
+}
+function schedaPc(c) {
+  const s = c.stato || {}, st = statoDi(c), r = [];
+  r.push(`<div class="n"><span class="spia ${st.cl}"></span>${esc(c.nome_pc || "PC senza nome")}</div>`);
+  r.push(`<div class="riga ${st.cl === "ok" ? "okt" : st.cl === "wa" ? "wa" : ""}">${esc(st.testo)}</div>`);
+  if (c.sede) r.push(`<div class="riga">Sede: <b>${esc(c.sede)}</b></div>`);
+  if (st.cl !== "ok") r.push(`<div class="riga nota"><i>Ultima situazione nota (${esc(new Date(c.ultimo).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}):</i></div>`);
+  if (c.acceso_il) r.push(`<div class="riga nota">Programma acceso il ${esc(new Date(c.acceso_il).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }))}</div>`);
+  if (Array.isArray(s.postazioni)) r.push(`<div class="riga">Postazioni collegate: <b>${s.postazioni.length}</b>${s.postazioni.length ? " — " + esc(s.postazioni.map(p => p.nome || p.ip).join(", ")) : ""}</div>`);
+  if (s.discoLiberoGB != null) r.push(`<div class="riga ${s.discoLiberoGB < 15 ? "ko" : s.discoLiberoGB < 40 ? "wa" : ""}">Disco libero: ${esc(s.discoLiberoGB)} GB</div>`);
+  const lente = s.richieste && s.richieste.lente || [];
+  if (lente.length) r.push(`<div class="riga ko">⏳ ${lente.length === 1 ? "1 richiesta appesa" : lente.length + " richieste appese"}: ${esc(lente.map(l => `${l.metodo} ${l.percorso} (${l.secondi} s, ${l.chi})`).join(" · "))}</div>`);
+  if (s.cloudAuto) r.push(`<div class="riga">Cloud automatico acceso${s.daInviare || s.fileDaInviare ? ` · da mandare: ${s.daInviare || 0} righe, ${s.fileDaInviare || 0} file` : " · tutto inviato"}</div>`);
+  else r.push(`<div class="riga nota">Cloud automatico spento${s.daInviare ? ` (${s.daInviare} righe in attesa)` : ""}</div>`);
+  if (s.memoriaMB) r.push(`<div class="riga nota">Memoria del programma ${esc(s.memoriaMB)} MB · Windows acceso da ${(s.windowsAccesoDaMin || 0) >= 2880 ? Math.round(s.windowsAccesoDaMin / 1440) + " giorni" : Math.round((s.windowsAccesoDaMin || 0) / 60 * 10) / 10 + " ore"}${s.codaRegistro ? ` · ${esc(s.codaRegistro)} righe di registro ancora da mandare` : ""}</div>`);
+  (s.avvisi || []).forEach(a => r.push(`<div class="riga wa">${esc(a)}</div>`));
+  if (c.versione) r.push(`<div class="riga nota">${esc(c.versione)}</div>`);
+  return `<div class="pc${c.pc === scelto ? " sel" : ""}" data-pc="${esc(c.pc)}">${r.join("")}</div>`;
+}
+async function caricaCentrali() {
+  try {
+    centrali = await leggi("centrali?select=*&order=ultimo.desc");
+    if (!centrali.length) { $("pcs").innerHTML = `<div class="vuoto">Nessun PC centrale si è ancora fatto sentire. Il primo segnale arriva un minuto dopo l'accensione, se il PC ha internet.</div>`; return; }
+    if (!scelto || !centrali.some(c => c.pc === scelto)) scelto = centrali[0].pc;
+    $("pcs").innerHTML = centrali.map(schedaPc).join("");
+    document.querySelectorAll(".pc").forEach(el => el.onclick = () => { scelto = el.dataset.pc; localStorage.setItem("assistenzaPc", scelto); caricaCentrali(); caricaRegistro(); });
+    $("dettaglio").hidden = false;
+  } catch (e) {
+    $("pcs").innerHTML = `<div class="vuoto ko">Non riesco a leggere il cloud: ${esc(e.message)}</div>`;
+  }
+}
+function evento(r) {
+  const d = r.dati || {}, s = d.spiega, q = new Date(d.da || (r.tipo === "spento" && d.ultimo) || r.t);
+  const grave = s ? s.grave : r.tipo !== "avvio";
+  const cl = r.tipo === "avvio" ? "av" : grave ? "g" : "";
+  let h = `<div class="ev ${cl}"><div class="t"><span class="o">${oraDi(q)}</span>${esc(s && s.titolo || r.testo)}</div>`;
+  if (s && s.perche) h += `<p><b>Perché:</b> ${esc(s.perche)}</p>`;
+  if (s && s.fare) h += `<p class="f"><b>Cosa fare:</b> ${esc(s.fare)}</p>`;
+  if (d.dettaglio) h += `<details><summary>dettagli tecnici</summary><pre>${esc(d.dettaglio)}</pre></details>`;
+  return h + `</div>`;
+}
+async function caricaRegistro() {
+  if (!scelto) return;
+  const c = centrali.find(x => x.pc === scelto) || {};
+  const g = $("giorno").value || giornoDi(new Date());
+  const da = new Date(g + "T00:00:00"), a = new Date(da.getTime() + 864e5);
+  $("titolo").textContent = `${c.nome_pc || "PC"} — ${da.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}`;
+  const filtro = `pc=eq.${encodeURIComponent(scelto)}&t=gte.${da.toISOString()}&t=lt.${a.toISOString()}`;
+  try {
+    if (vista === "problemi") {
+      let righe = await leggi(`centrali_registro?select=*&${filtro}&tipo=neq.riga&order=t.desc&limit=1000`);
+      if ($("soloGravi").checked) righe = righe.filter(r => r.dati && r.dati.spiega ? r.dati.spiega.grave : r.tipo !== "avvio");
+      // in ordine di QUANDO è cominciato il problema (una postazione lo racconta solo quando è finito)
+      const quando = r => (r.dati && r.dati.da) || (r.tipo === "spento" && r.dati && r.dati.ultimo) || new Date(r.t).getTime();
+      righe.sort((x, y) => quando(y) - quando(x));
+      const accensioni = righe.filter(r => r.tipo === "avvio").length;
+      $("registro").innerHTML = (righe.length ? `<p class="nota">${righe.length} fatti · ${accensioni} accensioni del programma · i più recenti in alto</p>` + righe.map(evento).join("")
+        : `<div class="vuoto">Nessun fatto registrato in questo giorno.</div>`);
+      ultimoTesto = `${$("titolo").textContent}\n` + righe.map(r => { const s = r.dati && r.dati.spiega; return `${oraDi(new Date(r.t))} [${r.tipo}] ${s && s.titolo || r.testo}` + (s && s.perche ? `\n   Perché: ${s.perche}` : "") + (r.dati && r.dati.dettaglio ? `\n   ${r.dati.dettaglio}` : ""); }).join("\n");
+    } else {
+      const righe = (await leggi(`centrali_registro?select=t,tipo,testo&${filtro}&order=n.desc&limit=3000`)).reverse();
+      ultimoTesto = righe.map(r => `${oraDi(new Date(r.t))}  ${r.tipo === "riga" ? "" : "[" + r.tipo.toUpperCase() + "] "}${r.testo}`).join("\n");
+      const box = $("nera"), inFondo = !box || box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
+      $("registro").innerHTML = righe.length ? `<p class="nota">Le ultime ${righe.length} righe della finestra nera di quel giorno (le più recenti in fondo)</p><pre id="nera">${esc(ultimoTesto)}</pre>`
+        : `<div class="vuoto">Nessuna riga in questo giorno.</div>`;
+      if (inFondo && $("nera")) $("nera").scrollTop = $("nera").scrollHeight;
+    }
+  } catch (e) { $("registro").innerHTML = `<div class="vuoto ko">Non riesco a leggere il registro: ${esc(e.message)}</div>`; }
+}
+$("bProblemi").onclick = () => { vista = "problemi"; $("bProblemi").classList.add("on"); $("bNera").classList.remove("on"); caricaRegistro(); };
+$("bNera").onclick = () => { vista = "nera"; $("bNera").classList.add("on"); $("bProblemi").classList.remove("on"); caricaRegistro(); };
+$("giorno").onchange = caricaRegistro;
+$("soloGravi").onchange = caricaRegistro;
+$("bCopia").onclick = async function () {
+  const c = centrali.find(x => x.pc === scelto);
+  const t = (c ? `PC: ${c.nome_pc} · ${c.sede || ""} · ${c.versione || ""}\nStato: ${statoDi(c).testo}\n${JSON.stringify(c.stato)}\n\n` : "") + ultimoTesto;
+  try { await navigator.clipboard.writeText(t); this.textContent = "Copiato ✓"; } catch (_) { this.textContent = "Non copiato"; }
+  setTimeout(() => this.textContent = "Copia per l'assistenza", 2500);
+};
+async function giro() {
+  await caricaCentrali(); await caricaRegistro();
+  $("agg").textContent = "Aggiornato alle " + oraDi(new Date());
+}
+giro();
+setInterval(() => { if (!document.hidden) giro(); }, 30000);
+</script>
+</body>
+</html>

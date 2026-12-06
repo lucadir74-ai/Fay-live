@@ -34,6 +34,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 6 dic 2026 – programma n.1 (2026120601) – da provare
+
+- **Registro dei problemi visibile da casa.** Il PC centrale manda al cloud, ogni minuto e senza disturbare chi lavora, come sta (sede, versioni, postazioni collegate, disco libero, cose da inviare, richieste appese) e il registro: i fatti (avvio, chiusura, spegnimento, blocco, «FERMO», errori) con il perché e cosa fare, più le righe della finestra nera. Si guarda da **fay-live.vercel.app/assistenza.html** (anche dal telefono). Va anche con il cloud automatico spento (sono solo righe di testo); senza internet la coda resta sul PC e sale quando la linea torna. Le email nel testo si mascherano. Prima volta: creare le tabelle con `strumenti\registro-remoto.sql` (Supabase → SQL Editor). Nel registro del centrale c'è la riga «Registro sul cloud: collegato / motivo».
 ### 6 dic 2026 (1) – da provare
 
 - **Stampa senza logo, solo per questa volta.** Nella finestra «Quante copie?» c'è la casella «Senza logo (solo questa stampa)» (anche col tasto L): la foto esce con la cornice bianca ma senza mascherina/logo. A ogni nuova stampa la casella riparte spenta, così non resta accesa per sbaglio. Le stampe chieste dal tablet escono sempre col logo. Nessun file di `programma` toccato.
