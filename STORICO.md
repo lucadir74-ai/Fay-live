@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 7 dic 2026 – pagina 7 dic (4) – il tasto «-» nella griglia manda tutte le selezionate – da provare
+
+- **Selezionando più foto col mouse e premendo «-» andava sul monitor solo l'ultima cliccata:** il clic la rendeva anche la foto «evidenziata», e la regola del 29 nov mandava solo quella. Nuova scelta dell'utente: nella griglia il «-» manda **tutte le selezionate**; senza selezionate non manda niente (avviso). Una foto da sola si manda dall'anteprima aperta (Invio, poi «-»), come prima.
+
 ### 7 dic 2026 – pagina 7 dic (3) – esportazioni, file venduti, omaggi e scarti con i codici – da provare
 
 - **Al Christmas un file esportato e un «file venduto» non si trovavano nell'assistenza:** l'esportazione metteva solo il segno «esportata» sulla foto e il file venduto solo +1 sul rullo, senza codice, ora e PC (oggi: BA-032 esportata, 1 file venduto sul rullo BB). Ora PC e tablet scrivono anche una riga «~esporta», «~file venduto», «~omaggio», «~scarto», «~stampa tolta» (e «… annullato» col tasto Annulla), una per rullo, con codici, postazione, ora e «giorno=…» in testa; l'esportazione dice anche la cartella e le foto in bassa qualità. Omaggi ripetuti della stessa foto: «AG-100 ×2». Contatori e report non cambiano.

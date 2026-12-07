@@ -476,7 +476,7 @@
         <span><kbd>spazio</kbd></span><span>seleziona con la tastiera</span>
         <span><kbd>frecce</kbd></span><span>navigano tra le foto</span>
         <span><kbd>/</kbd></span><span>cerca per codice (es. B47) — invio poi chiude</span>
-        <span><kbd>-</kbd></span><span>manda sul monitor cliente la foto o la selezione</span>
+        <span><kbd>-</kbd></span><span>manda sul monitor cliente le foto selezionate (con l'anteprima aperta: quella foto)</span>
         <span><kbd>+</kbd></span><span>toglie dal monitor (riprende lo slideshow) lasciandola aperta sul PC</span>
         <span><kbd>esc</kbd></span><span>come invio: chiude e fa ripartire lo slideshow</span>
         <span><kbd>doppio clic</kbd></span><span>su una scheda lettera: descrizione del rullo</span>
@@ -7597,11 +7597,13 @@ addEventListener("keydown", e=>{
        cursore): con un testo dentro, i tasti dopo non comandavano più. E se nessuna foto è
        evidenziata con le frecce (foto scelte solo col mouse) si mostrano quelle selezionate,
        invece di non fare niente. */
+    /* (7 dic) Nuova regola dell'utente: nella griglia il - manda TUTTE le foto selezionate
+       (prima mandava solo l'ultima cliccata, che il programma considerava "evidenziata").
+       Una foto da sola si manda dall'anteprima aperta (Invio, poi -). Senza selezionate,
+       nella griglia non manda niente. */
     e.preventDefault();
-    const p=list[state.focusIdx];
-    if(p) presentSet([p]);
-    else if(state.selection.size) presentSelection();
-    else toast("Scegli una foto con le frecce (o selezionane qualcuna) e poi premi -");
+    if(state.selection.size) presentSelection();
+    else toast("Nessuna foto selezionata. Per una foto sola: aprila con Invio e premi -");
   }
 });
 
@@ -9744,7 +9746,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "7 dic 2026 (3)";
+const VERSIONE = "7 dic 2026 (4)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
