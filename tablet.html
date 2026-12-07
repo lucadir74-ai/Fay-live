@@ -1280,6 +1280,12 @@ async function segnaStat(ps, campo, etichetta){
       ok += perRullo[L];
     }catch(_){}
   }
+  /* (7 dic) riga per la pagina di assistenza: quale foto, quando, da quale tablet (prima
+     restava solo il numero sul rullo). "~" = riga tecnica, fuori dal report venditori. */
+  if(ok){
+    const AZ = { file_venduti:"file venduto", omaggi:"omaggio", scarti:"scarto" };
+    try{ logTecnico(ps, AZ[campo] || campo, {dettaglio:"giorno=" + serviceDateStr()}); }catch(_){}
+  }
   if(ok) toast(`${ok} ${etichetta}`);
   else toast("Non riuscito — riprova");
 }

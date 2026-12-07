@@ -44,6 +44,8 @@
   table.st tr.piu td{background:#fff3e0} table.st tr.ri td{background:#fffde7}
   .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:9px;margin:1px 4px 1px 0;background:#eee;color:#333}
   .tag.piu{background:#ffcc80} .tag.ri{background:#fff176} .tag.al{background:#cfd8dc}
+  .tag.es{background:#bbdefb} .tag.fv{background:#c8e6c9} .tag.an{background:#ef9a9a}
+  table.st tr.es td{background:#e3f2fd} table.st tr.fv td{background:#e8f5e9} table.st tr.an td{background:#ffebee}
 </style>
 </head>
 <body>
@@ -61,7 +63,7 @@
     <div class="barra">
       <button id="bProblemi" class="on">Fatti e problemi</button>
       <button id="bNera">Finestra nera</button>
-      <button id="bStampe">Stampe</button>
+      <button id="bStampe">Stampe e file</button>
       <input type="date" id="giorno">
       <label class="nota" id="lGravi"><input type="checkbox" id="soloGravi"> solo i problemi gravi</label>
       <input type="search" id="cercaCodice" placeholder="cerca codice (es. AG-327)" hidden style="width:190px">
@@ -237,6 +239,24 @@ function leggiTraccia(dettaglio, tStampa) {
   return tr;
 }
 const codiciDi = r => String(r.codici || "").split(",").map(x => x.trim()).filter(Boolean);
+/* (7 dic) Oltre alle stampe: esportazioni, file venduti, omaggi, scarti, stampe tolte (dalla
+   pagina 7 dic (3) del PC e dal tablet) e invii email/esportazioni dal tablet (c'erano già).
+   Si leggono per ORA: il giorno di servizio va dalle 6:00 alle 6:00 del giorno dopo, come in
+   Fay Live (SERVICE_DAY_CUTOFF_H). Così valgono anche le righe vecchie senza "giorno=". */
+const TIPI_AZIONE = {
+  "~stampa": { nome: "stampa", cl: "" },
+  "~esporta": { nome: "esportata", cl: "es" },
+  "esportate": { nome: "esportata dal tablet", cl: "es" },
+  "~file venduto": { nome: "file venduto", cl: "fv" },
+  "~file venduto annullato": { nome: "file venduto ANNULLATO", cl: "an" },
+  "~invio": { nome: "inviata per email", cl: "es" },
+  "~omaggio": { nome: "omaggio", cl: "fv" },
+  "~omaggio annullato": { nome: "omaggio ANNULLATO", cl: "an" },
+  "~scarto": { nome: "scarto", cl: "an" },
+  "~scarto annullato": { nome: "scarto ANNULLATO", cl: "an" },
+  "~stampa tolta": { nome: "stampa tolta dal conto", cl: "an" }
+};
+const ORA_CAMBIO_GIORNO = 6;
 async function caricaStampe(c, g, attuale) {
   const box = $("registro");
   if (!stampeScaricate || stampeScaricate.g !== g || stampeScaricate.pc !== c.pc) stampeScaricate = null;   // la ricerca non mostra mai la sede o il giorno di prima
@@ -251,69 +271,78 @@ async function caricaStampe(c, g, attuale) {
     // ristampe di foto vecchie: si guarda fino a 60 giorni prima (l'indirizzo resta corto anche dopo una stagione)
     const limite = giornoDi(new Date(new Date(g + "T12:00:00").getTime() - 60 * 864e5));
     const ids = servizi.filter(s => s.data_servizio >= limite && s.data_servizio <= g).map(s => s.id).join(",") || "00000000-0000-0000-0000-000000000000";
-    // stampe fatte QUEL giorno (anche su foto di altri giorni) + quelle vecchie senza "giorno=" nella giornata stessa
-    const delGiorno = servizi.filter(s => s.data_servizio === g).map(s => s.id);
-    const [a, b] = await Promise.all([
-      // "like": dalla pagina 7 dic (2) dopo il giorno c'è la traccia (da dove è partita, selezione)
-      leggi(`attivita?select=*&azione=eq.~stampa&dettaglio=like.${encodeURIComponent("giorno=" + g + "*")}&servizio_id=in.(${ids})&order=creato_il.asc&limit=5000`),
-      delGiorno.length ? leggi(`attivita?select=*&azione=eq.~stampa&dettaglio=is.null&servizio_id=in.(${delGiorno.join(",")})&order=creato_il.asc&limit=5000`) : []
-    ]);
+    const da = new Date(g + "T00:00:00"); da.setHours(ORA_CAMBIO_GIORNO);
+    const a = new Date(da.getTime()); a.setDate(a.getDate() + 1);           // setDate: giusto anche al cambio dell'ora legale
+    const azioni = Object.keys(TIPI_AZIONE).map(x => `"${x}"`).join(",");
+    const righe = await leggi(`attivita?select=*&azione=in.(${encodeURIComponent(azioni)})&servizio_id=in.(${ids})` +
+      `&creato_il=gte.${encodeURIComponent(da.toISOString())}&creato_il=lt.${encodeURIComponent(a.toISOString())}&order=creato_il.asc&limit=10000`);
     if (!attuale()) return;
-    const righe = a.concat(b).sort((x, y) => new Date(x.creato_il) - new Date(y.creato_il));
-    // segni: più foto diverse nella stessa stampa; stessa foto ristampata entro 3 minuti
+    // segni (solo stampe): più foto diverse nella stessa stampa; stessa foto ristampata entro 3 minuti
     const ultimaVolta = new Map();
     righe.forEach(r => {
-      const cod = codiciDi(r), t = new Date(r.creato_il).getTime();
+      const cod = codiciDi(r), t = new Date(r.creato_il).getTime(), stampa = r.azione === "~stampa";
+      r._tipo = TIPI_AZIONE[r.azione] || { nome: r.azione, cl: "" };
       r._cod = cod;
-      r._piu = new Set(cod).size > 1;
-      r._ri = cod.filter(k => ultimaVolta.has(k) && t - ultimaVolta.get(k) < 180000);
+      r._piu = stampa && new Set(cod).size > 1;
+      r._ri = stampa ? cod.filter(k => ultimaVolta.has(k) && t - ultimaVolta.get(k) < 180000) : [];
       r._altro = dataDi.get(r.servizio_id) && dataDi.get(r.servizio_id) !== g ? dataDi.get(r.servizio_id) : null;
-      r._tr = leggiTraccia(r.dettaglio, t);
-      cod.forEach(k => ultimaVolta.set(k, t));
+      r._tr = stampa ? leggiTraccia(r.dettaglio, t) : { da: null, sel: "", restano: "", vecchie: [], fuori: [] };
+      // dettaglio leggibile delle altre azioni: niente indirizzi email (bastano codici e ora)
+      r._nota = "";
+      if (!stampa) {
+        const d = String(r.dettaglio || "").split(" · ").filter(x => !x.startsWith("giorno=")).join(" · ");
+        r._nota = r.azione === "~invio" ? (r.esito === "errore" ? "NON riuscito" : "") : d.replace(/[^\s,;<>()]+@[^\s,;<>()]+/g, "…");
+      }
+      if (stampa) cod.forEach(k => ultimaVolta.set(k, t));
     });
     stampeScaricate = { sede, g, righe, pc: c.pc };
     disegnaStampe();
   } catch (e) { if (attuale()) box.innerHTML = `<div class="vuoto ko">Non riesco a leggere le stampe: ${esc(e.message)}</div>`; }
 }
-/* disegna le stampe già scaricate: la casella «cerca codice» filtra queste, senza riscaricare */
+/* disegna le righe già scaricate: la casella «cerca codice» filtra queste, senza riscaricare */
 function disegnaStampe() {
   if (!stampeScaricate) return;
   const { sede, g, righe } = stampeScaricate, box = $("registro");
-  {
-    const cerca = $("cercaCodice").value.trim().toUpperCase();
-    const viste = righe.filter(r => !cerca || r._cod.some(k => k.toUpperCase().includes(cerca))).reverse();
-    const fogli = righe.reduce((n, r) => n + (Number(r.quante) || 0), 0);
-    const nPiu = righe.filter(r => r._piu).length, nRi = righe.filter(r => r._ri.length).length;
-    const perPost = {};
-    righe.forEach(r => { const p = r.postazione || "?"; perPost[p] = (perPost[p] || 0) + 1; });
-    if (!righe.length) { box.innerHTML = `<div class="vuoto">Nessuna stampa registrata a ${esc(sede.nome)} in questo giorno.</div>`; ultimoTesto = ""; return; }
-    let h = `<p class="nota"><b>${esc(sede.nome)}</b>: ${righe.length} stampe, ${fogli} fogli · ` +
-      Object.entries(perPost).map(([p, n]) => `${esc(p)} ${n}`).join(" · ") + `<br>` +
-      `<span class="tag piu">più foto</span>${nPiu} stampe con più foto diverse insieme · ` +
-      `<span class="tag ri">ristampa</span>${nRi} con una foto già stampata nei 3 minuti prima. ` +
-      `L'ora è quella in cui la stampa è partita; i codici sono quelli mandati alla stampante (non quello che è uscito davvero).</p>`;
-    if (cerca) h += `<p class="nota">${viste.length} stampe con «${esc(cerca)}»</p>`;
-    // due colonne sole: si legge anche dal telefono
-    h += `<table class="st"><tr><th>Ora · postazione</th><th>Codici mandati in stampa</th></tr>` +
-      viste.map(r => {
-        const tag = [];
-        if (r._piu) tag.push(`<span class="tag piu">${new Set(r._cod).size} foto diverse</span>`);
-        if (r._ri.length) tag.push(`<span class="tag ri">ristampa di ${esc(r._ri.join(", "))}</span>`);
-        if (r._altro) tag.push(`<span class="tag al">foto del ${esc(r._altro.split("-").reverse().slice(0, 2).join("/"))}</span>`);
-        const tr = r._tr;
-        if (tr.vecchie.length) tag.push(`<span class="tag piu">selezionata da prima: ${esc(tr.vecchie.join(", "))}</span>`);
-        if (tr.fuori.length) tag.push(`<span class="tag piu">non si vedeva: ${esc(tr.fuori.join(", "))}</span>`);
-        const da = tr.da ? `<div class="nota">partita da: <b>${esc(tr.da)}</b>${tr.sel ? ` · selezione: ${esc(tr.sel)}` : ""}${tr.restano ? ` · restavano selezionate: ${esc(tr.restano)}` : ""}</div>` : "";
-        const n = Number(r.quante) || 0;
-        return `<tr class="${r._piu ? "piu" : r._ri.length ? "ri" : ""}"><td style="white-space:nowrap"><b>${oraDi(new Date(r.creato_il))}</b><br><span class="nota">${esc(r.postazione || "?")}</span></td>` +
-          `<td><b>${esc(r._cod.join(", "))}</b> <span class="nota">· ${n === 1 ? "1 foglio" : n + " fogli"}</span>${tag.length ? "<br>" + tag.join("") : ""}${da}</td></tr>`;
-      }).join("") + `</table>`;
-    box.innerHTML = h;
-    ultimoTesto = `Stampe ${sede.nome} del ${g}${cerca ? ` (solo «${cerca}»)` : ""}\n` + viste.map(r =>
-      `${oraDi(new Date(r.creato_il))}  ${r.postazione || "?"}  x${r.quante}  ${r._cod.join(", ")}` +
-      (r._piu ? "  [più foto]" : "") + (r._ri.length ? `  [ristampa ${r._ri.join(", ")}]` : "") + (r._altro ? `  [foto del ${r._altro}]` : "") +
-      (r._tr.da ? `\n     partita da: ${r._tr.da}${r._tr.sel ? " · selezione: " + r._tr.sel : ""}${r._tr.restano ? " · restavano selezionate: " + r._tr.restano : ""}` : "")).join("\n");
-  }
+  const cerca = $("cercaCodice").value.trim().toUpperCase();
+  const viste = righe.filter(r => !cerca || r._cod.some(k => k.toUpperCase().includes(cerca))).reverse();
+  if (!righe.length) { box.innerHTML = `<div class="vuoto">Nessuna stampa o vendita registrata a ${esc(sede.nome)} in questo giorno.</div>`; ultimoTesto = ""; return; }
+  const stampe = righe.filter(r => r.azione === "~stampa");
+  const fogli = stampe.reduce((n, r) => n + (Number(r.quante) || 0), 0);
+  const nPiu = stampe.filter(r => r._piu).length, nRi = stampe.filter(r => r._ri.length).length;
+  const perPost = {};
+  stampe.forEach(r => { const p = r.postazione || "?"; perPost[p] = (perPost[p] || 0) + 1; });
+  const altre = {};
+  righe.filter(r => r.azione !== "~stampa").forEach(r => { altre[r._tipo.nome] = (altre[r._tipo.nome] || 0) + (Number(r.quante) || 0); });
+  let h = `<p class="nota"><b>${esc(sede.nome)}</b>: ${stampe.length} stampe, ${fogli} fogli` +
+    (Object.keys(perPost).length ? " · " + Object.entries(perPost).map(([p, n]) => `${esc(p)} ${n}`).join(" · ") : "") +
+    (Object.keys(altre).length ? `<br>Altro: ` + Object.entries(altre).map(([k, n]) => `${esc(k)} ${n}`).join(" · ") : "") + `<br>` +
+    `<span class="tag piu">più foto</span>${nPiu} stampe con più foto diverse insieme · ` +
+    `<span class="tag ri">ristampa</span>${nRi} con una foto già stampata nei 3 minuti prima. ` +
+    `L'ora è quella in cui la stampa è partita; i codici sono quelli mandati alla stampante (non quello che è uscito davvero). ` +
+    `Esportazioni, file venduti, omaggi e scarti con i codici ci sono dalla versione del 7 dic (3); prima si vede solo il totale nel report.</p>`;
+  if (cerca) h += `<p class="nota">${viste.length} righe con «${esc(cerca)}»</p>`;
+  // due colonne sole: si legge anche dal telefono
+  h += `<table class="st"><tr><th>Ora · postazione</th><th>Codici</th></tr>` +
+    viste.map(r => {
+      const tag = [], stampa = r.azione === "~stampa", n = Number(r.quante) || 0;
+      if (!stampa) tag.push(`<span class="tag ${r._tipo.cl}">${esc(r._tipo.nome)}</span>`);
+      if (r._piu) tag.push(`<span class="tag piu">${new Set(r._cod).size} foto diverse</span>`);
+      if (r._ri.length) tag.push(`<span class="tag ri">ristampa di ${esc(r._ri.join(", "))}</span>`);
+      if (r._altro) tag.push(`<span class="tag al">foto del ${esc(r._altro.split("-").reverse().slice(0, 2).join("/"))}</span>`);
+      const tr = r._tr;
+      if (tr.vecchie.length) tag.push(`<span class="tag piu">selezionata da prima: ${esc(tr.vecchie.join(", "))}</span>`);
+      if (tr.fuori.length) tag.push(`<span class="tag piu">non si vedeva: ${esc(tr.fuori.join(", "))}</span>`);
+      const sotto = tr.da ? `<div class="nota">partita da: <b>${esc(tr.da)}</b>${tr.sel ? ` · selezione: ${esc(tr.sel)}` : ""}${tr.restano ? ` · restavano selezionate: ${esc(tr.restano)}` : ""}</div>`
+        : r._nota ? `<div class="nota">${esc(r._nota)}</div>` : "";
+      const quanti = stampa ? (n === 1 ? "1 foglio" : n + " fogli") : (n === 1 ? "1 foto" : n + " foto");
+      return `<tr class="${r._piu ? "piu" : r._ri.length ? "ri" : r._tipo.cl}"><td style="white-space:nowrap"><b>${oraDi(new Date(r.creato_il))}</b><br><span class="nota">${esc(r.postazione || "?")}</span></td>` +
+        `<td><b>${esc(r._cod.join(", "))}</b> <span class="nota">· ${quanti}</span>${tag.length ? "<br>" + tag.join("") : ""}${sotto}</td></tr>`;
+    }).join("") + `</table>`;
+  box.innerHTML = h;
+  ultimoTesto = `Stampe e vendite ${sede.nome} del ${g}${cerca ? ` (solo «${cerca}»)` : ""}\n` + viste.map(r =>
+    `${oraDi(new Date(r.creato_il))}  ${r.postazione || "?"}  ${r.azione === "~stampa" ? "stampa" : r._tipo.nome}  x${r.quante}  ${r._cod.join(", ")}` +
+    (r._piu ? "  [più foto]" : "") + (r._ri.length ? `  [ristampa ${r._ri.join(", ")}]` : "") + (r._altro ? `  [foto del ${r._altro}]` : "") + (r._nota ? `  (${r._nota})` : "") +
+    (r._tr.da ? `\n     partita da: ${r._tr.da}${r._tr.sel ? " · selezione: " + r._tr.sel : ""}${r._tr.restano ? " · restavano selezionate: " + r._tr.restano : ""}` : "")).join("\n");
 }
 function scegliVista(v) {
   vista = v;

@@ -5048,6 +5048,27 @@ function fineVendita(set, senzaQr){
    di ricordarseli a fine serata nel report. Il conteggio resta quello del rullo: qui si
    somma, e nel report i numeri si possono ancora correggere a mano.
    Le foto selezionate possono appartenere a rulli diversi: si sommano rullo per rullo. */
+/* (7 dic) RIGHE PER L'ASSISTENZA anche per esportazioni, file venduti, omaggi, scarti e
+   stampe tolte. Prima si salvava solo il segno sulla foto (esportata) o il contatore del
+   rullo (file venduti): al Christmas non si poteva sapere quale foto, quando e da quale PC.
+   Una riga "~<azione>" per rullo, come le stampe, con "giorno=…" in testa al dettaglio (la
+   pagina di assistenza le cerca così). Report e conteggi non le leggono: non cambia niente. */
+function registraAzione(azione, set, extra){
+  try{
+    if(!sb || !cloud.servizio || !set || !set.length) return;
+    const oggi = serviceDateStr();
+    const perRullo = {};
+    set.forEach(p=>{ const L = p.letter || "?"; (perRullo[L] = perRullo[L] || []).push(p.code); });
+    Object.keys(perRullo).forEach(L=>{
+      const cod = perRullo[L], conta = {};
+      cod.forEach(c=>{ conta[c] = (conta[c]||0) + 1; });
+      // la stessa foto ripetuta (2 omaggi della stessa) si scrive una volta con ×N
+      const codici = Object.keys(conta).map(c=> conta[c]>1 ? c+" ×"+conta[c] : c).join(", ");
+      logEvento(azione, {rullo:L, codici, quante:cod.length, dettaglio:"giorno=" + oggi + (extra ? " · " + extra : "")});
+    });
+  }catch(_){}
+}
+const AZIONE_STAT = { file_venduti:"file venduto", omaggi:"omaggio", scarti:"scarto" };
 async function segnaStat(set, campo, etichetta){
   if(!set || !set.length){ toast("Nessuna foto selezionata"); return; }
   const perRullo = {};
@@ -5060,9 +5081,13 @@ async function segnaStat(set, campo, etichetta){
     if(sb && cloud.servizio) scrivi({k:"stat", srv:cloud.servizio.id, L, campo, delta:n});
   }
   renderTabs();                                  // ▤ e vendute si aggiornano subito in cima
+  registraAzione(AZIONE_STAT[campo] || campo, set);
   const tot = set.length;
   const dove = Object.keys(perRullo).sort().join(", ");
-  toastAnnulla(`${tot} ${etichetta} sul rullo ${dove}`, "Annulla", ()=> annullaStat(perRullo, campo));
+  toastAnnulla(`${tot} ${etichetta} sul rullo ${dove}`, "Annulla", ()=>{
+    annullaStat(perRullo, campo);
+    registraAzione((AZIONE_STAT[campo] || campo) + " annullato", set);
+  });
 }
 async function annullaStat(perRullo, campo){
   for(const L of Object.keys(perRullo)){
@@ -5163,6 +5188,7 @@ $("contiOk").onclick = async ()=>{
       if(sb && p.dbId) scriviFoto(p.dbId, {stampe:p.prints});
     });
     renderTabs(); paintVisible(); refreshLbStatus();
+    { const tolte = []; scelte.forEach(([p,v])=>{ for(let i=0;i<v;i++) tolte.push(p); }); registraAzione("stampa tolta", tolte); }
     const tot = scelte.reduce((a,[p,v])=>a+v,0);
     toast(`Tolte ${tot} ${tot===1?"stampa":"stampe"} (${scelte.map(([p])=>p.code).join(", ")})`);
     return;
@@ -5765,11 +5791,12 @@ async function exportPhotos(set){
   set.forEach(p=>askOriginal(p));
   const dir = await ensureExportDir();  // cartella fissa scelta una volta
   let fallback=0, saved=0;
+  const fatte = [], basse = [];          // per la riga dell'assistenza (registraAzione)
   for(const p of set){
     let blob = await ensureOriginalBlob(p);
     let name = p.code+".jpg";
     if(!blob){ const grande = await ensurePreview(p);
-      if(grande){ blob=grande; name=p.code+"_anteprima.jpg"; fallback++; }
+      if(grande){ blob=grande; name=p.code+"_anteprima.jpg"; fallback++; basse.push(p.code); }
       else { toast(p.code+": originale non disponibile"); continue; } }
     blob = await blobModificato(blob, p);   // taglio e correzioni anche nel file digitale
     if(dir){
@@ -5777,20 +5804,21 @@ async function exportPhotos(set){
       try{
         const fh=await dir.getFileHandle(name,{create:true});
         const w=await fh.createWritable(); await w.write(blob); await w.close();
-        saved++;
+        saved++; fatte.push(p);
       }catch(err){ console.warn("export su cartella", p.code, err); }
     } else {
       // ripiego: download del browser
       const url=URL.createObjectURL(blob);
       const a=document.createElement("a"); a.href=url; a.download=name;
       document.body.append(a); a.click(); a.remove();
-      setTimeout(()=>URL.revokeObjectURL(url), 5000); saved++;
+      setTimeout(()=>URL.revokeObjectURL(url), 5000); saved++; fatte.push(p);
     }
     p.exported=true;
     if(sb && p.dbId) scriviFoto(p.dbId, {esportata:true});
   }
   renderTabs(); paintVisible(); refreshLbStatus();
   const dove = dir ? `cartella "${dir.name}"` : "cartella Download";
+  registraAzione("esporta", fatte, "in " + dove + (basse.length ? " · bassa qualità: " + basse.join(", ") : ""));
   toast(`Esportate ${saved} foto (${dove})` + (fallback? ` — ⚠ ${fallback} in bassa qualità` : ""));
 }
 
@@ -9716,7 +9744,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "7 dic 2026 (2)";
+const VERSIONE = "7 dic 2026 (3)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

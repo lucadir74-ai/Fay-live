@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 7 dic 2026 – pagina 7 dic (3) – esportazioni, file venduti, omaggi e scarti con i codici – da provare
+
+- **Al Christmas un file esportato e un «file venduto» non si trovavano nell'assistenza:** l'esportazione metteva solo il segno «esportata» sulla foto e il file venduto solo +1 sul rullo, senza codice, ora e PC (oggi: BA-032 esportata, 1 file venduto sul rullo BB). Ora PC e tablet scrivono anche una riga «~esporta», «~file venduto», «~omaggio», «~scarto», «~stampa tolta» (e «… annullato» col tasto Annulla), una per rullo, con codici, postazione, ora e «giorno=…» in testa; l'esportazione dice anche la cartella e le foto in bassa qualità. Omaggi ripetuti della stessa foto: «AG-100 ×2». Contatori e report non cambiano.
+- Assistenza: il tasto si chiama **Stampe e file** e mostra insieme stampe, esportazioni (anche dal tablet), invii email (senza l'indirizzo), file venduti, omaggi, scarti, con un colore per tipo e il totale «Altro» in cima. Legge per ORA (giorno di servizio dalle 6:00 alle 6:00, come Fay Live): stesse stampe di prima (7/6/5 dic: 377/568/389 sia con «giorno=» sia per ora).
+- Prove: scratchpad\prova-azioni.mjs (funzioni vere di pc.html e tablet.html: una riga per rullo, Annulla, ×2, senza cloud, tablet solo se il conteggio riesce) + prova-traccia.mjs ancora OK + pagina di assistenza con righe finte nel browser.
+
 ### 7 dic 2026 – pagina 7 dic (2) – traccia di ogni stampa – da provare
 
 - **Al Christmas (16:44:56, PC-YUO) è uscita AG-206 insieme ad AG-242**: AG-206 era nel PC da dieci minuti e non si poteva capire se fosse rimasta selezionata. Ora ogni stampa scrive nella sua riga «~stampa», dopo «giorno=…»: **da dove è partita** (barra selezione / confronto / foto aperta / anteprima / lista tablet), per la selezione **da che ora era selezionata ogni foto** e se **non si vedeva nella griglia** (altro rullo o ricerca), e quali foto **restavano selezionate** (es. stampa dalla foto aperta con AG-206 ancora selezionata). Nessun cambiamento per gli operatori.
