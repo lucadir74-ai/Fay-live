@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 7 dic 2026 – assistenza.html: tasto «Stampe» – da pubblicare
+
+- **Al Christmas «mandata una foto in stampa, ne sono uscite due diverse»:** nella pagina di assistenza c'è un terzo tasto **Stampe**: tutte le stampe del giorno nella sede del PC scelto (tutte le postazioni), con ora, postazione, codici mandati in stampa e fogli, le più recenti in alto. Segni: arancione = più foto diverse nella stessa stampa; giallo = foto già stampata nei 3 minuti prima (ristampa); grigio = foto di un altro giorno. Casella «cerca codice» (filtra senza riscaricare) e «Copia per l'assistenza». I dati sono le righe «~stampa» della tabella attivita (salgono sempre, anche con il cloud automatico spento): dicono cosa Fay Live ha MANDATO alla stampante, non cosa è uscito.
+- Corretto anche: cambiando vista mentre una lettura lenta era in viaggio, la risposta vecchia copriva quella nuova; con internet lento il rinfresco ogni 30 s non si accavalla più al precedente.
+- Provato con i dati veri del Christmas (7 dic: 353 stampe, 37 con più foto diverse, es. 17:11:00 AG-326 + AG-327 e subito dopo solo AG-327), giorno senza stampe, sede «Phi Beach (ultima giornata …)», larghezza telefono 375 px.
+
 ### 7 dic 2026 – pagina 7 dic (1) – da provare
 
 - **Fascia arancione «PC centrale LENTO» che non spariva e copriva il menù (prova del 7 dic, PC «prova»):** nel registro del programma non c'era nessuna lentezza: era la PAGINA a essere occupata (PC poco potente, tante foto) e non leggeva in tempo la risposta di /stato. Ora un orologio ogni 200 ms misura quanto la pagina resta ferma: se mentre aspettava /stato è rimasta ferma almeno 0,7 s, quella domanda non conta (né «lento», né «pagina in attesa»). Con la finestra nascosta la misura non vale (Chrome rallenta apposta gli orologi) e si fa come prima.

@@ -38,6 +38,12 @@
   #nera{background:#111;color:#ddd;max-height:70vh;overflow:auto}
   details summary{cursor:pointer;color:#555;font-size:13px}
   .vuoto{color:var(--mu);padding:10px}
+  table.st{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;overflow:hidden;font-size:14px}
+  table.st th,table.st td{padding:6px 9px;text-align:left;border-bottom:1px solid #eee;vertical-align:top}
+  table.st th{background:#eee;font-weight:600;font-size:13px}
+  table.st tr.piu td{background:#fff3e0} table.st tr.ri td{background:#fffde7}
+  .tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:9px;margin:1px 4px 1px 0;background:#eee;color:#333}
+  .tag.piu{background:#ffcc80} .tag.ri{background:#fff176} .tag.al{background:#cfd8dc}
 </style>
 </head>
 <body>
@@ -55,8 +61,10 @@
     <div class="barra">
       <button id="bProblemi" class="on">Fatti e problemi</button>
       <button id="bNera">Finestra nera</button>
+      <button id="bStampe">Stampe</button>
       <input type="date" id="giorno">
-      <label class="nota"><input type="checkbox" id="soloGravi"> solo i problemi gravi</label>
+      <label class="nota" id="lGravi"><input type="checkbox" id="soloGravi"> solo i problemi gravi</label>
+      <input type="search" id="cercaCodice" placeholder="cerca codice (es. AG-327)" hidden style="width:190px">
       <button id="bCopia">Copia per l'assistenza</button>
     </div>
     <div id="registro"></div>
@@ -85,6 +93,7 @@ async function leggi(percorso) {
   return r.json();
 }
 
+let giroRegistro = 0;
 let centrali = [], scelto = Q.get("pc") || localStorage.getItem("assistenzaPc") || null, vista = "problemi", ultimoTesto = "";
 $("giorno").value = giornoDi(new Date());
 /* tasto «Report»: solo dove il report è già stato aperto con il codice giusto (lo ricorda report.html),
@@ -165,9 +174,14 @@ async function caricaRegistro() {
   const da = new Date(g + "T00:00:00"), a = new Date(da.getTime() + 864e5);
   $("titolo").textContent = `${c.nome_pc || "PC"} — ${da.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" })}`;
   const filtro = `pc=eq.${encodeURIComponent(scelto)}&t=gte.${da.toISOString()}&t=lt.${a.toISOString()}`;
+  /* solo l'ultima richiesta scrive: se si cambia vista (o giorno) mentre una lettura lenta è
+     ancora in viaggio, la vecchia risposta non deve coprire la nuova */
+  const mio = ++giroRegistro, attuale = () => mio === giroRegistro;
+  if (vista === "stampe") return caricaStampe(c, g, attuale);
   try {
     if (vista === "problemi") {
       let righe = await leggi(`centrali_registro?select=*&${filtro}&tipo=neq.riga&order=t.desc&limit=1000`);
+      if (!attuale()) return;
       if ($("soloGravi").checked) righe = righe.filter(r => r.dati && r.dati.spiega ? r.dati.spiega.grave : r.tipo !== "avvio");
       // in ordine di QUANDO è cominciato il problema (una postazione lo racconta solo quando è finito)
       const quando = r => (r.dati && r.dati.da) || (r.tipo === "spento" && r.dati && r.dati.ultimo) || new Date(r.t).getTime();
@@ -178,17 +192,114 @@ async function caricaRegistro() {
       ultimoTesto = `${$("titolo").textContent}\n` + righe.map(r => { const s = r.dati && r.dati.spiega; return `${oraDi(new Date(r.t))} [${r.tipo}] ${s && s.titolo || r.testo}` + (s && s.perche ? `\n   Perché: ${s.perche}` : "") + (r.dati && r.dati.dettaglio ? `\n   ${r.dati.dettaglio}` : ""); }).join("\n");
     } else {
       const righe = (await leggi(`centrali_registro?select=t,tipo,testo&${filtro}&order=n.desc&limit=3000`)).reverse();
+      if (!attuale()) return;
       ultimoTesto = righe.map(r => `${oraDi(new Date(r.t))}  ${r.tipo === "riga" ? "" : "[" + r.tipo.toUpperCase() + "] "}${r.testo}`).join("\n");
       const box = $("nera"), inFondo = !box || box.scrollTop + box.clientHeight >= box.scrollHeight - 30;
       $("registro").innerHTML = righe.length ? `<p class="nota">Le ultime ${righe.length} righe della finestra nera di quel giorno (le più recenti in fondo)</p><pre id="nera">${esc(ultimoTesto)}</pre>`
         : `<div class="vuoto">Nessuna riga in questo giorno.</div>`;
       if (inFondo && $("nera")) $("nera").scrollTop = $("nera").scrollHeight;
     }
-  } catch (e) { $("registro").innerHTML = `<div class="vuoto ko">Non riesco a leggere il registro: ${esc(e.message)}</div>`; }
+  } catch (e) { if (attuale()) $("registro").innerHTML = `<div class="vuoto ko">Non riesco a leggere il registro: ${esc(e.message)}</div>`; }
 }
-$("bProblemi").onclick = () => { vista = "problemi"; $("bProblemi").classList.add("on"); $("bNera").classList.remove("on"); caricaRegistro(); };
-$("bNera").onclick = () => { vista = "nera"; $("bNera").classList.add("on"); $("bProblemi").classList.remove("on"); caricaRegistro(); };
-$("giorno").onchange = caricaRegistro;
+/* ---------- STAMPE (7 dic) ----------
+   Ogni stampa partita davvero lascia sul cloud una riga "~stampa" nella tabella attivita
+   (pc.html, registraStampaDelGiorno): ora, postazione, codici mandati in stampa, fogli.
+   La riga sta nella giornata delle FOTO; il giorno vero della stampa è in dettaglio "giorno=…".
+   Qui si mostrano tutte le stampe fatte quel giorno nella sede del PC scelto (tutti i PC della
+   sede, non solo il centrale). Dice cosa Fay Live ha MANDATO alla stampante, non cosa è uscito. */
+let cacheSedi = null, stampeScaricate = null;
+async function sedeDelPc(c) {
+  if (!cacheSedi) cacheSedi = await leggi("sedi?select=id,nome");
+  const nome = String(c.sede || "").replace(/\s*\(ultima giornata.*\)\s*$/, "").trim().toLowerCase();
+  return cacheSedi.find(s => String(s.nome || "").trim().toLowerCase() === nome) || null;
+}
+const codiciDi = r => String(r.codici || "").split(",").map(x => x.trim()).filter(Boolean);
+async function caricaStampe(c, g, attuale) {
+  const box = $("registro");
+  if (!stampeScaricate || stampeScaricate.g !== g || stampeScaricate.pc !== c.pc) stampeScaricate = null;   // la ricerca non mostra mai la sede o il giorno di prima
+  try {
+    const sede = await sedeDelPc(c);
+    if (!attuale()) return;
+    if (!sede) { box.innerHTML = `<div class="vuoto">Non trovo sul cloud la sede «${esc(c.sede || "?")}» di questo PC: senza sede non so quali stampe sono sue.</div>`; ultimoTesto = ""; return; }
+    const servizi = await leggi(`servizi?select=id,data_servizio&sede_id=eq.${encodeURIComponent(sede.id)}`);
+    if (!attuale()) return;
+    if (!servizi.length) { box.innerHTML = `<div class="vuoto">Nessuna giornata sul cloud per ${esc(sede.nome)}.</div>`; ultimoTesto = ""; return; }
+    const dataDi = new Map(servizi.map(s => [s.id, s.data_servizio]));
+    // ristampe di foto vecchie: si guarda fino a 60 giorni prima (l'indirizzo resta corto anche dopo una stagione)
+    const limite = giornoDi(new Date(new Date(g + "T12:00:00").getTime() - 60 * 864e5));
+    const ids = servizi.filter(s => s.data_servizio >= limite && s.data_servizio <= g).map(s => s.id).join(",") || "00000000-0000-0000-0000-000000000000";
+    // stampe fatte QUEL giorno (anche su foto di altri giorni) + quelle vecchie senza "giorno=" nella giornata stessa
+    const delGiorno = servizi.filter(s => s.data_servizio === g).map(s => s.id);
+    const [a, b] = await Promise.all([
+      leggi(`attivita?select=*&azione=eq.~stampa&dettaglio=eq.${encodeURIComponent("giorno=" + g)}&servizio_id=in.(${ids})&order=creato_il.asc&limit=5000`),
+      delGiorno.length ? leggi(`attivita?select=*&azione=eq.~stampa&dettaglio=is.null&servizio_id=in.(${delGiorno.join(",")})&order=creato_il.asc&limit=5000`) : []
+    ]);
+    if (!attuale()) return;
+    const righe = a.concat(b).sort((x, y) => new Date(x.creato_il) - new Date(y.creato_il));
+    // segni: più foto diverse nella stessa stampa; stessa foto ristampata entro 3 minuti
+    const ultimaVolta = new Map();
+    righe.forEach(r => {
+      const cod = codiciDi(r), t = new Date(r.creato_il).getTime();
+      r._cod = cod;
+      r._piu = new Set(cod).size > 1;
+      r._ri = cod.filter(k => ultimaVolta.has(k) && t - ultimaVolta.get(k) < 180000);
+      r._altro = dataDi.get(r.servizio_id) && dataDi.get(r.servizio_id) !== g ? dataDi.get(r.servizio_id) : null;
+      cod.forEach(k => ultimaVolta.set(k, t));
+    });
+    stampeScaricate = { sede, g, righe, pc: c.pc };
+    disegnaStampe();
+  } catch (e) { if (attuale()) box.innerHTML = `<div class="vuoto ko">Non riesco a leggere le stampe: ${esc(e.message)}</div>`; }
+}
+/* disegna le stampe già scaricate: la casella «cerca codice» filtra queste, senza riscaricare */
+function disegnaStampe() {
+  if (!stampeScaricate) return;
+  const { sede, g, righe } = stampeScaricate, box = $("registro");
+  {
+    const cerca = $("cercaCodice").value.trim().toUpperCase();
+    const viste = righe.filter(r => !cerca || r._cod.some(k => k.toUpperCase().includes(cerca))).reverse();
+    const fogli = righe.reduce((n, r) => n + (Number(r.quante) || 0), 0);
+    const nPiu = righe.filter(r => r._piu).length, nRi = righe.filter(r => r._ri.length).length;
+    const perPost = {};
+    righe.forEach(r => { const p = r.postazione || "?"; perPost[p] = (perPost[p] || 0) + 1; });
+    if (!righe.length) { box.innerHTML = `<div class="vuoto">Nessuna stampa registrata a ${esc(sede.nome)} in questo giorno.</div>`; ultimoTesto = ""; return; }
+    let h = `<p class="nota"><b>${esc(sede.nome)}</b>: ${righe.length} stampe, ${fogli} fogli · ` +
+      Object.entries(perPost).map(([p, n]) => `${esc(p)} ${n}`).join(" · ") + `<br>` +
+      `<span class="tag piu">più foto</span>${nPiu} stampe con più foto diverse insieme · ` +
+      `<span class="tag ri">ristampa</span>${nRi} con una foto già stampata nei 3 minuti prima. ` +
+      `L'ora è quella in cui la stampa è partita; i codici sono quelli mandati alla stampante (non quello che è uscito davvero).</p>`;
+    if (cerca) h += `<p class="nota">${viste.length} stampe con «${esc(cerca)}»</p>`;
+    // due colonne sole: si legge anche dal telefono
+    h += `<table class="st"><tr><th>Ora · postazione</th><th>Codici mandati in stampa</th></tr>` +
+      viste.map(r => {
+        const tag = [];
+        if (r._piu) tag.push(`<span class="tag piu">${new Set(r._cod).size} foto diverse</span>`);
+        if (r._ri.length) tag.push(`<span class="tag ri">ristampa di ${esc(r._ri.join(", "))}</span>`);
+        if (r._altro) tag.push(`<span class="tag al">foto del ${esc(r._altro.split("-").reverse().slice(0, 2).join("/"))}</span>`);
+        const n = Number(r.quante) || 0;
+        return `<tr class="${r._piu ? "piu" : r._ri.length ? "ri" : ""}"><td style="white-space:nowrap"><b>${oraDi(new Date(r.creato_il))}</b><br><span class="nota">${esc(r.postazione || "?")}</span></td>` +
+          `<td><b>${esc(r._cod.join(", "))}</b> <span class="nota">· ${n === 1 ? "1 foglio" : n + " fogli"}</span>${tag.length ? "<br>" + tag.join("") : ""}</td></tr>`;
+      }).join("") + `</table>`;
+    box.innerHTML = h;
+    ultimoTesto = `Stampe ${sede.nome} del ${g}${cerca ? ` (solo «${cerca}»)` : ""}\n` + viste.map(r =>
+      `${oraDi(new Date(r.creato_il))}  ${r.postazione || "?"}  x${r.quante}  ${r._cod.join(", ")}` +
+      (r._piu ? "  [più foto]" : "") + (r._ri.length ? `  [ristampa ${r._ri.join(", ")}]` : "") + (r._altro ? `  [foto del ${r._altro}]` : "")).join("\n");
+  }
+}
+function scegliVista(v) {
+  vista = v;
+  ["bProblemi", "bNera", "bStampe"].forEach(id => $(id).classList.remove("on"));
+  $({ problemi: "bProblemi", nera: "bNera", stampe: "bStampe" }[v]).classList.add("on");
+  $("lGravi").hidden = v !== "problemi";
+  $("cercaCodice").hidden = v !== "stampe";
+  $("registro").innerHTML = `<div class="vuoto">Carico…</div>`;
+  caricaRegistro();
+}
+$("bProblemi").onclick = () => scegliVista("problemi");
+$("bNera").onclick = () => scegliVista("nera");
+$("bStampe").onclick = () => scegliVista("stampe");
+let attesaCerca = null;     // si cerca quando si smette di scrivere, non a ogni lettera
+$("cercaCodice").oninput = () => { clearTimeout(attesaCerca); attesaCerca = setTimeout(disegnaStampe, 250); };
+$("giorno").onchange = () => { $("registro").innerHTML = `<div class="vuoto">Carico…</div>`; caricaRegistro(); };
 $("soloGravi").onchange = caricaRegistro;
 $("bCopia").onclick = async function () {
   const c = centrali.find(x => x.pc === scelto);
@@ -196,9 +307,14 @@ $("bCopia").onclick = async function () {
   try { await navigator.clipboard.writeText(t); this.textContent = "Copiato ✓"; } catch (_) { this.textContent = "Non copiato"; }
   setTimeout(() => this.textContent = "Copia per l'assistenza", 2500);
 };
+/* con internet lento un giro può durare più di 30 s: il successivo aspetta, altrimenti ogni
+   giro nuovo scarterebbe quello prima e la pagina non finirebbe mai di caricare */
+let giroInCorso = false;
 async function giro() {
-  await caricaCentrali(); await caricaRegistro();
-  $("agg").textContent = "Aggiornato alle " + oraDi(new Date());
+  if (giroInCorso) return;
+  giroInCorso = true;
+  try { await caricaCentrali(); await caricaRegistro(); $("agg").textContent = "Aggiornato alle " + oraDi(new Date()); }
+  finally { giroInCorso = false; }
 }
 giro();
 setInterval(() => { if (!document.hidden) giro(); }, 30000);
