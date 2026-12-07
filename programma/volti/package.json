@@ -1,0 +1,13 @@
+{
+  "name": "fay-live-volti",
+  "private": true,
+  "description": "Ricerca per volto del PC centrale (prototipo). Modello volti: SFace di OpenCV (Apache 2.0) in modelli/sface.onnx",
+  "type": "module",
+  "dependencies": {
+    "@tensorflow/tfjs": "^4.22.0",
+    "@tensorflow/tfjs-backend-wasm": "^4.22.0",
+    "@vladmandic/human": "^3.3.0",
+    "onnxruntime-node": "^1.20.0",
+    "sharp": "^0.34.0"
+  }
+}

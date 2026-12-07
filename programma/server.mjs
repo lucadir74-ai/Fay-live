@@ -767,6 +767,7 @@ async function storage(req, res, url) {
       fs.writeFileSync(tmp, dati); fs.renameSync(tmp, f);       // mai un file mezzo scritto
       if (impSede) { fotoCloudCache.delete(impSede[1]); if (!fotoPrima && fotoCloudSede(impSede[1])) accendiFotoSede(impSede[1]); }
       if (m[1] === "originali") collegaLeggibile(decodeURIComponent(m[2]), true);   // copia leggibile in Archivio
+      if (m[1] === "anteprime") avvisaVolti(decodeURIComponent(m[2]));              // ricerca per volto (se accesa)
       if ((m[1] === "anteprime" || m[1] === "originali") && /^[0-9a-f-]{36}\//.test(decodeURIComponent(m[2])))
         stSegnaFile.run(m[1], decodeURIComponent(m[2]));
       if (m[1] === "anteprime" && reFileSede.test(decodeURIComponent(m[2])))
@@ -2125,6 +2126,78 @@ function serviProgramma(res, nome) {
   return serviFile(res, path.join(BASE, ...nome.split("/")), { "Cache-Control": "no-store" });
 }
 
+/* ---------------- RICERCA PER VOLTO (prototipo, 7 dic) ----------------
+   «Trova simili» in Fay Live: chi apre una foto può chiedere le altre foto della giornata con lo
+   stesso volto. Il lavoro pesante lo fa volti\volti.mjs, un programma SEPARATO a priorità bassa:
+   se si blocca o va in crash il PC centrale non se ne accorge nemmeno (al massimo il tasto dice
+   «ricerca non disponibile»). Si accende SOLO con FAY_VOLTI=1 e se la cartella volti\ ha i suoi
+   moduli: senza, nulla cambia rispetto a prima.
+   Qui non si tocca nessun codice né nessuna riga delle foto: si rispondono solo percorsi di
+   anteprime, ed è la pagina a mostrare le foto che ha già. */
+import { fork } from "node:child_process";
+const VOLTI_DIR = path.join(BASE, "volti");
+const volti = { proc: null, pronto: false, attese: new Map(), n: 0, riavvii: 0, motivo: null };
+const voltiPossibile = () => process.env.FAY_VOLTI === "1"
+  && fs.existsSync(path.join(VOLTI_DIR, "volti.mjs")) && fs.existsSync(path.join(VOLTI_DIR, "node_modules"))
+  && fs.existsSync(path.join(VOLTI_DIR, "modelli", "sface.onnx"));
+function avviaVolti() {
+  if (!voltiPossibile() || volti.proc) return;
+  volti.pronto = false;
+  let p;
+  try {
+    p = fork(path.join(VOLTI_DIR, "volti.mjs"), [], { cwd: VOLTI_DIR, stdio: ["ignore", "ignore", "pipe", "ipc"],
+      env: Object.assign({}, process.env, { FAY_FILE: FILE, FAY_VOLTI_DB: path.join(DATI, "volti.db") }) });
+  } catch (e) { volti.motivo = "non partito: " + e.message; return; }
+  volti.proc = p;
+  p.stderr.on("data", d => { const t = String(d).trim(); if (t && !/onnxruntime|W:onnx/.test(t)) console.log("  [volti]", t.slice(0, 300)); });
+  p.on("message", m => {
+    if (m && m.tipo === "pronto") { volti.pronto = true; volti.motivo = null; return; }
+    if (m && m.tipo === "log") return console.log("  " + m.testo);
+    const a = m && volti.attese.get(m.id);
+    if (a) { volti.attese.delete(m.id); clearTimeout(a.timer); a.ok(m); }
+  });
+  p.on("exit", code => {
+    volti.proc = null; volti.pronto = false;
+    for (const [, a] of volti.attese) { clearTimeout(a.timer); a.ok({ ok: false, motivo: "ricerca riavviata, riprova" }); }
+    volti.attese.clear();
+    // 75 = ripartenza voluta per liberare memoria: subito. Altrimenti con calma, e non all'infinito.
+    if (code === 75) return avviaVolti();
+    volti.riavvii++;
+    volti.motivo = volti.riavvii <= 5 ? "la ricerca per volto si è fermata e riparte da sola tra mezzo minuto"
+                                      : "la ricerca per volto si è fermata troppe volte: riaprire Fay Live";
+    console.log(`  ⚠ ricerca per volto: programma volti chiuso (codice ${code}), riavvio n.${volti.riavvii}`);
+    if (volti.riavvii <= 5) setTimeout(avviaVolti, 30000).unref();
+  });
+}
+function chiediVolti(msg, ms = 30000) {
+  return new Promise(ok => {
+    if (!volti.proc || !volti.pronto) return ok({ ok: false, motivo: volti.motivo || (voltiPossibile() ? "ricerca in avvio, riprova tra poco" : "ricerca per volto non attiva") });
+    const id = ++volti.n;
+    const timer = setTimeout(() => { volti.attese.delete(id); ok({ ok: false, motivo: "la ricerca ci mette troppo, riprova" }); }, ms);
+    volti.attese.set(id, { ok, timer });
+    try { volti.proc.send({ ...msg, id }); } catch (e) { volti.attese.delete(id); clearTimeout(timer); ok({ ok: false, motivo: e.message }); }
+  });
+}
+function avvisaVolti(percorso) {                 // anteprima nuova salvata qui: in coda per l'analisi
+  if (volti.proc && volti.pronto && /^[0-9a-zA-Z-]{1,64}\/[^/]+\.jpg$/i.test(percorso) && !/_m\.jpg$/i.test(percorso))
+    try { volti.proc.send({ tipo: "nuovo", percorso }); } catch (_) {}
+}
+async function richiestaVolti(req, res, url) {
+  if (url.pathname === "/volti/stato") return json(res, 200, { attivo: !!(volti.proc && volti.pronto), possibile: voltiPossibile(), motivo: volti.motivo });
+  if (url.pathname === "/volti/cerca" && req.method === "POST") {
+    const corpo = JSON.parse((await leggiCorpo(req)).toString("utf8") || "{}");
+    const percorso = String(corpo.percorso || "");
+    return json(res, 200, await chiediVolti({ tipo: "cerca", percorso, volto: Number.isInteger(corpo.volto) ? corpo.volto : null }));
+  }
+  if (url.pathname === "/volti/ritaglio" && req.method === "GET") {
+    const r = await chiediVolti({ tipo: "ritaglio", percorso: url.searchParams.get("percorso") || "", i: Number(url.searchParams.get("i") || 0) }, 15000);
+    if (!r.ok) return json(res, 404, r);
+    res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "max-age=60" });
+    return res.end(Buffer.from(r.jpg, "base64"));
+  }
+  return json(res, 404, { message: "non trovato" });
+}
+
 /* ---------------- server ---------------- */
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://centrale");
@@ -2142,6 +2215,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname.startsWith("/storage/v1/")) return await storage(req, res, url);
     if (url.pathname.startsWith("/auth/v1/") || url.pathname.startsWith("/realtime/v1/")) return json(res, 404, { message: "non disponibile sul PC centrale" });
     if (url.pathname.startsWith("/centrale/")) return await comandiCentrale(req, res, url);
+    if (url.pathname.startsWith("/volti/")) return await richiestaVolti(req, res, url);
     if (/^\/api\/invia(-apri|-pezzo|-chiudi)?$/.test(url.pathname) && req.method === "POST") return await apiDalCentrale(req, res, url);
     /* (1 dic) Fay Live chiuso con la X: il guardiano nascosto di rete.ps1 se ne accorge e chiede
        qui di spegnere il PC centrale. Solo da questo PC. Il codice 77 dice a _motore.bat di chiudere
@@ -2218,6 +2292,7 @@ server.listen(PORTA, "0.0.0.0", () => {
   avviaRegistro();
   avviaRegistroCloud();
   cloudInSottofondo();
+  avviaVolti();
   console.log("");
   console.log("  FAY LIVE — PC CENTRALE acceso");
   console.log(`  Su questo PC:   http://localhost:${PORTA}/pc.html`);
