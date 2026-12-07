@@ -9679,7 +9679,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "6 dic 2026 (5)";
+const VERSIONE = "7 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
@@ -9725,6 +9725,7 @@ chiediSveglio();
    imprevisti di questa pagina (al massimo 20 per apertura, senza doppioni). */
 const registroCoda = [];
 let registroInVolo = false;
+let registroBase = "";      // "" = questo indirizzo; durante "pagina in attesa" l'altro nome del PC (l'altra fila di Chrome)
 function aRegistroCentrale(x){
   if(!suCentrale()) return;
   registroCoda.push(Object.assign({postazione: nomePostazione(), versione: VERSIONE}, x));
@@ -9737,7 +9738,7 @@ async function inviaRegistroCentrale(){
   const lotto = registroCoda.slice();
   const ac = new AbortController(); const t = setTimeout(()=>ac.abort(), 8000);
   try{
-    const r = await fetch("/registro", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(lotto), signal: ac.signal});
+    const r = await fetch(registroBase + "/registro", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(lotto), signal: ac.signal});
     if(r.ok) registroCoda.splice(0, lotto.length);
   }catch(_){}                                           // riprova da solo fra poco
   finally{ clearTimeout(t); registroInVolo = false; }
@@ -9776,16 +9777,89 @@ try{
      interrompendo stampe e import per niente. Se il programma è chiuso, Chrome se ne accorge
      subito (connessione rifiutata); se è lento, la domanda scade dopo 2,5 s. */
   let ultimoErrore = "", problemaLento = false;
-  const ROSSO = ban.style.background || "#c62828";    // il colore normale della fascia (quella "in attesa" è arancione)
+  const ROSSO = ban.style.background || "#c62828";    // la fascia rossa (programma chiuso, cavo staccato)
+  const ARANCIO = "#b26a00";
+  /* PAGINA OCCUPATA (7 dic). Alla prova del 7 dic la fascia "PC centrale LENTO" è rimasta per
+     minuti mentre il programma rispondeva benissimo (nel suo registro nessuna lentezza): era la
+     PAGINA a essere occupata (PC poco potente, tante foto) e non leggeva la risposta in tempo.
+     Un orologio ogni 200 ms misura di quanto arriva in ritardo: se mentre si aspettava /stato
+     la pagina è rimasta ferma almeno 0,7 s, la domanda non conta (né "lento" né "fermo").
+     Con la finestra nascosta Chrome rallenta apposta gli orologi: lì la misura non vale. */
+  const occ = { ultimo: performance.now(), ritardi: [], max60: [] };
+  setInterval(()=>{
+    const n = performance.now(), r = n - occ.ultimo - 200;
+    occ.ultimo = n;
+    if(r > 300 && !document.hidden){ occ.ritardi.push([n, r]); if(occ.ritardi.length > 80) occ.ritardi.shift(); }
+  }, 200);
+  const occupataTra = (t0)=>{
+    let m = document.hidden ? 0 : Math.max(0, performance.now() - occ.ultimo - 200);   // il ritardo in corso adesso
+    for(const [t, r] of occ.ritardi) if(t >= t0) m = Math.max(m, r);
+    return m;
+  };
+  const occupataUltimoMinuto = ()=>{
+    const da = performance.now() - 60000; let m = 0, tot = 0;
+    for(const [t, r] of occ.ritardi) if(t >= da){ m = Math.max(m, r); tot += r; }
+    return { max: Math.round(m), tot: Math.round(tot) };
+  };
+  let volteOccupata = 0;
   const chiediStato = async (base)=>{
     const ac = new AbortController(); const t = setTimeout(()=>ac.abort(), 2500);
+    const t0 = performance.now();
     try{
       const r = await fetch(base + "/stato?p=" + encodeURIComponent(nomePostazione()) + "&nc=" + Date.now(), {signal:ac.signal, cache:"no-store"});
       if(!r.ok){ ultimoErrore = "lento"; return null; }   // risponde, ma male: è acceso
       return await r.json();
-    }catch(err){ ultimoErrore = (err && err.name === "AbortError") ? "lento" : "chiuso"; return null; }
+    }catch(err){
+      if(err && err.name === "AbortError") ultimoErrore = occupataTra(t0) >= 700 ? "occupata" : "lento";
+      else ultimoErrore = "chiuso";
+      return null;
+    }
     finally{ clearTimeout(t); }
   };
+  /* FASCIA (7 dic). La rossa (programma chiuso, cavo staccato) resta in alto: lì non si può
+     lavorare comunque. L'arancione (lento, pagina in attesa) è solo un avviso: prima copriva
+     il menù in alto e non si poteva più lavorare. Ora sta in basso, sopra la barra di stato,
+     e ha la ✕ per nasconderla (la spia nella barra di stato resta e dice lo stesso). */
+  let arancioNascosta = false;
+  function fascia(colore, testo){
+    ban.textContent = "";
+    const sp = document.createElement("span"); sp.textContent = testo; ban.appendChild(sp);
+    if(colore === "arancio"){
+      const sb = $("statusBar");
+      Object.assign(ban.style, {top:"auto", bottom:((sb && sb.offsetHeight) || 30) + "px", background:ARANCIO,
+                                fontSize:"15px", fontWeight:"700", padding:"8px 56px 8px 14px", zIndex:"9000"});
+      const x = document.createElement("button");
+      x.type = "button"; x.textContent = "✕"; x.title = "Nascondi questo avviso (la spia in basso resta)";
+      x.style.cssText = "position:absolute;right:10px;top:50%;transform:translateY(-50%);background:rgba(0,0,0,.25);color:#fff;border:0;border-radius:6px;font:inherit;font-size:16px;padding:3px 10px;cursor:pointer";
+      x.onclick = ()=>{ arancioNascosta = true; ban.hidden = true; };
+      ban.appendChild(x);
+      ban.hidden = arancioNascosta;
+    }else{
+      Object.assign(ban.style, {top:"0", bottom:"auto", background:ROSSO, fontSize:"20px", fontWeight:"800", padding:"14px 18px", zIndex:"99999"});
+      arancioNascosta = false;
+      ban.hidden = false;
+    }
+  }
+  /* AVVISO SUBITO AL REGISTRO (7 dic). Prima la pagina raccontava il problema solo quando
+     finiva: chiudendo Fay Live con la fascia ancora accesa non restava scritto niente, né qui
+     né sulla pagina di assistenza. Ora lo scrive appena compare (con quanto era occupata la
+     pagina) e, se la si chiude prima che finisca, anche alla chiusura. */
+  const dettaglioPagina = (quando)=>{
+    const o = occupataUltimoMinuto();
+    return quando + " · pagina occupata nell'ultimo minuto: al massimo " + (o.max/1000).toFixed(1) + " s di fila, " + (o.tot/1000).toFixed(1) + " s in tutto" +
+      " · finestra " + (document.hidden ? "NASCOSTA o ridotta a icona" : "visibile") +
+      " · processori " + (navigator.hardwareConcurrency || "?") + (navigator.deviceMemory ? ", memoria " + navigator.deviceMemory + " GB" : "") +
+      " · foto nella giornata " + ((state && state.photos && state.photos.length) || 0);
+  };
+  const problemaPerRegistro = ()=>({cosa: problemaCosa, lento: problemaLento || undefined, da: problemaDa, a: Date.now()});
+  window.addEventListener("pagehide", ()=>{
+    if(!problemaDa) return;
+    try{
+      const corpo = JSON.stringify([Object.assign({postazione: nomePostazione(), versione: VERSIONE}, problemaPerRegistro(),
+        {dettaglio: dettaglioPagina("PAGINA CHIUSA mentre il problema era ancora in corso")})]);
+      navigator.sendBeacon((registroBase || "") + "/registro", new Blob([corpo], {type:"text/plain"}));
+    }catch(_){}
+  });
   /* CODA PIENA O PROGRAMMA SPENTO? (29 nov) Chrome manda al massimo 6 richieste insieme allo
      stesso indirizzo: se alcune restano appese, anche questa domanda resta in fila e sembrava
      che il programma fosse spento (all'evento c'era scritto "finestra nera chiusa" con la
@@ -9797,13 +9871,24 @@ try{
   async function giro(){
     if(inCorso) return; inCorso = true;
     let st = await chiediStato(""), coda = false;
-    if(!st && altroNome){ st = await chiediStato(altroNome); coda = !!st; }
+    // la pagina era occupata lei: questa domanda non dice niente sul PC centrale
+    if(!st && ultimoErrore === "occupata"){
+      inCorso = false;
+      if(++volteOccupata === 1 || volteOccupata % 20 === 0) console.warn("[spia] pagina occupata: risposta del PC centrale non letta in tempo (" + volteOccupata + " volte)");
+      return;
+    }
+    if(!st && altroNome){
+      st = await chiediStato(altroNome); coda = !!st;
+      if(!st && ultimoErrore === "occupata"){ inCorso = false; volteOccupata++; return; }
+    }
     inCorso = false;
     // PAGINA IN FILA: il programma risponde solo sull'altro nome (due giri di fila, come per il "fermo")
     if(coda){
-      if(++mancate < 2 || inCoda) return;
+      // se era LENTO e ora risponde sull'altro nome, sta solo tornando: si aspetta il giro dopo
+      if(++mancate < 2 || inCoda || problemaLento) return;
       inCoda = true; giu = false;
       if(!problemaDa){ problemaDa = Date.now() - 6000; problemaCosa = "coda"; }
+      registroBase = altroNome;        // la fila di questo indirizzo è piena: il registro passa dall'altra
       const lente = (st.richieste && st.richieste.lente) || [];
       console.warn("[spia] il programma del PC centrale è acceso, ma questa pagina ha richieste ferme in fila. In corso nel programma:",
                    st.richieste ? st.richieste.n : "?", "· lente:", lente);
@@ -9811,21 +9896,21 @@ try{
       lab.textContent = "PC centrale acceso — pagina in attesa";
       box.title = "Il programma del PC centrale è acceso e risponde, ma questa pagina ha richieste ferme in fila." +
         (lente.length ? "\nRichieste lente:\n" + lente.map(r=>`${r.metodo} ${r.percorso} (${r.secondi} s)`).join("\n") : "");
-      ban.style.background = "#b26a00";
-      ban.textContent = "⏳ Il PC centrale è acceso, ma questa pagina aspetta risposte che non arrivano. NON chiudere la finestra nera. " +
-        "Se dura più di un minuto, ricarica la pagina (F5). Cosa si è fermato è scritto nella finestra nera.";
-      ban.hidden = false;
+      fascia("arancio", "⏳ Il PC centrale è acceso, ma questa pagina aspetta risposte che non arrivano. NON chiudere la finestra nera. " +
+        "Se dura più di un minuto, ricarica la pagina (F5).");
+      aRegistroCentrale(Object.assign(problemaPerRegistro(), {dettaglio: dettaglioPagina("SEGNALATO APPENA COMPARSO (ancora in corso)") +
+        (lente.length ? " · richieste lente: " + lente.map(r=>`${r.metodo} ${r.percorso} (${r.secondi} s)`).join("; ") : "")}));
       return;
     }
     if(st){
-      mancate = 0;
+      mancate = 0; volteOccupata = 0;
       if("cloudAuto" in st && !!st.cloudAuto !== cloudAutoCentrale){ cloudAutoCentrale = !!st.cloudAuto; dipingiCloudAuto(); }
       if(giu || inCoda){
-        ban.hidden = true; ban.style.background = ROSSO; quantePrima = null;   // dopo un riavvio il conto riparte, senza falsi allarmi
+        ban.hidden = true; arancioNascosta = false; quantePrima = null;   // dopo un riavvio il conto riparte, senza falsi allarmi
         toast(inCoda && !giu ? "Pagina di nuovo in contatto col PC centrale"
               : sonoIlCentrale ? "PC centrale di nuovo attivo" : "Collegamento col PC centrale ripristinato", 5000);
-        giu = false; inCoda = false;
-        if(problemaDa){ aRegistroCentrale({cosa: problemaCosa, lento: problemaLento || undefined, da: problemaDa, a: Date.now()}); problemaDa = 0; problemaLento = false; }
+        giu = false; inCoda = false; registroBase = "";
+        if(problemaDa){ aRegistroCentrale(Object.assign(problemaPerRegistro(), {dettaglio: dettaglioPagina("FINITO")})); problemaDa = 0; problemaLento = false; }
         try{ svuotaCoda(); pullNuoveFoto(); }catch(_){}
       }
       if(sonoIlCentrale){
@@ -9846,28 +9931,26 @@ try{
       problemaLento = false;
       mostraFermo();
     }else if(++mancate >= 2 && !giu){
-      giu = true; inCoda = false;
+      giu = true; inCoda = false; registroBase = "";
       if(!problemaDa) problemaDa = Date.now() - 6000;
       problemaCosa = sonoIlCentrale ? "fermo" : "cavo";
       if(sonoIlCentrale && ultimoErrore === "lento"){
         problemaLento = true;
-        ban.style.background = "#b26a00";
         dot.style.background = "#e0a000";
         lab.textContent = "PC centrale LENTO";
-        ban.textContent = "⏳ Il PC centrale è LENTO, ma è acceso: NON chiudere la finestra nera, aspetta. " +
-          "Di solito torna da solo in meno di un minuto (questa fascia sparisce da sola).";
-        ban.hidden = false;
+        fascia("arancio", "⏳ Il PC centrale risponde LENTO, ma è acceso: NON chiudere la finestra nera. " +
+          "Di solito torna da solo in meno di un minuto. Se dura di più: guarda che nella finestra nera non sia evidenziato del testo (premi Esc), poi ricarica la pagina (F5).");
+        // il programma è acceso: lo si scrive subito (se è chiuso non c'è nessuno a cui scriverlo: lo si fa quando torna)
+        aRegistroCentrale(Object.assign(problemaPerRegistro(), {dettaglio: dettaglioPagina("SEGNALATO APPENA COMPARSO (ancora in corso)")}));
       }else mostraFermo();
     }
   }
   function mostraFermo(){
-    ban.style.background = ROSSO;
     dot.style.background = "var(--danger)";
     lab.textContent = sonoIlCentrale ? "PC centrale FERMO" : "CAVO STACCATO";
-    ban.textContent = sonoIlCentrale
+    fascia("rosso", sonoIlCentrale
       ? "⛔ Il programma del PC centrale non è acceso (finestra nera chiusa): riapri «Fay Live» dall'icona e premi 1"
-      : "⛔ COLLEGAMENTO COL PC CENTRALE PERSO — controlla il cavo di rete: staccalo e riattaccalo bene, qui e sullo switch, e guarda che il PC centrale sia acceso";
-    ban.hidden = false;
+      : "⛔ COLLEGAMENTO COL PC CENTRALE PERSO — controlla il cavo di rete: staccalo e riattaccalo bene, qui e sullo switch, e guarda che il PC centrale sia acceso");
   }
   try{
     const w = new Worker(URL.createObjectURL(new Blob(["setInterval(()=>postMessage(0), 3000)"], {type:"text/javascript"})));
