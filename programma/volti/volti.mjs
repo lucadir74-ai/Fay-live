@@ -38,15 +38,21 @@ const log = (...a) => process.send({ tipo: "log", testo: a.join(" ") });
 
 /* --- database delle impronte --- */
 const db = new DatabaseSync(DBV);
+/* (7 dic) l'indice ora tiene anche il colore della cuffia: un indice vecchio senza quella colonna
+   si butta e si rifà (sono solo impronte, si ricalcolano dalle anteprime) */
+try {
+  const col = db.prepare("PRAGMA table_info(volti)").all().map(c => c.name);
+  if (col.length && !col.includes("cuffia")) db.exec("DROP TABLE volti; DROP TABLE IF EXISTS fatte;");
+} catch (_) {}
 db.exec(`PRAGMA journal_mode=WAL;
   CREATE TABLE IF NOT EXISTS fatte (percorso TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, n INTEGER);
-  CREATE TABLE IF NOT EXISTS volti (percorso TEXT, i INTEGER, box TEXT, lato INTEGER, emb BLOB, PRIMARY KEY (percorso, i));`);
+  CREATE TABLE IF NOT EXISTS volti (percorso TEXT, i INTEGER, box TEXT, lato INTEGER, emb BLOB, cuffia TEXT, PRIMARY KEY (percorso, i));`);
 const qFatta = db.prepare("SELECT mtime, size, n FROM fatte WHERE percorso = ?");
 const stFatta = db.prepare("INSERT OR REPLACE INTO fatte (percorso, mtime, size, n) VALUES (?, ?, ?, ?)");
 const stViaVolti = db.prepare("DELETE FROM volti WHERE percorso = ?");
-const stVolto = db.prepare("INSERT OR REPLACE INTO volti (percorso, i, box, lato, emb) VALUES (?, ?, ?, ?, ?)");
-const qVoltiDi = db.prepare("SELECT i, box, lato, emb FROM volti WHERE percorso = ? ORDER BY i");
-const qVoltiGiornata = db.prepare("SELECT percorso, i, emb FROM volti WHERE percorso LIKE ? ESCAPE '\\'");
+const stVolto = db.prepare("INSERT OR REPLACE INTO volti (percorso, i, box, lato, emb, cuffia) VALUES (?, ?, ?, ?, ?, ?)");
+const qVoltiDi = db.prepare("SELECT i, box, lato, emb, cuffia FROM volti WHERE percorso = ? ORDER BY i");
+const qVoltiGiornata = db.prepare("SELECT percorso, i, emb, cuffia FROM volti WHERE percorso LIKE ? ESCAPE '\\'");
 const qFatteGiornata = db.prepare("SELECT COUNT(*) AS n FROM fatte WHERE percorso LIKE ? ESCAPE '\\'");
 
 /* --- modelli (caricati una volta) --- */
@@ -105,6 +111,56 @@ function allinea(raw, W, Hh, pts) {
 }
 const media2 = (m, i, j) => [(m[i][0] + m[j][0]) / 2, (m[i][1] + m[j][1]) / 2];
 
+/* --- colore della cuffia: i 2 colori principali della zona sopra la fronte (in Lab, pelle esclusa).
+   Nella stessa giornata un bambino tiene quasi sempre la stessa cuffia: serve a scartare le foto
+   «forse» con una cuffia diversa (prova del 7 dic: da 12% a 59% di proposte giuste). --- */
+function lab(r, g, b) {
+  const f = c => (c /= 255, c > 0.04045 ? ((c + 0.055) / 1.055) ** 2.4 : c / 12.92);
+  r = f(r); g = f(g); b = f(b);
+  let X = (r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, Y = r * 0.2126 + g * 0.7152 + b * 0.0722, Z = (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883;
+  const h = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  X = h(X); Y = h(Y); Z = h(Z);
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+function coloriZona(raw, W, Hh, x0, y0, x1, y1, pelle) {
+  x0 = Math.max(0, Math.round(x0)); y0 = Math.max(0, Math.round(y0)); x1 = Math.min(W, Math.round(x1)); y1 = Math.min(Hh, Math.round(y1));
+  if (x1 - x0 < 4 || y1 - y0 < 4) return null;
+  const pts = [], passo = Math.max(1, Math.round(Math.sqrt((x1 - x0) * (y1 - y0) / 1500)));
+  for (let y = y0; y < y1; y += passo) for (let x = x0; x < x1; x += passo) {
+    const i = (y * W + x) * 3, L = lab(raw[i], raw[i + 1], raw[i + 2]);
+    if (pelle && Math.hypot(L[0] - pelle[0], L[1] - pelle[1], L[2] - pelle[2]) < 12) continue;
+    pts.push(L);
+  }
+  if (pts.length < 20) return null;
+  let c = [pts[0], pts[pts.length >> 1]];
+  for (let it = 0; it < 10; it++) {
+    const s = [[0, 0, 0, 0], [0, 0, 0, 0]];
+    for (const p of pts) {
+      const d0 = (p[0] - c[0][0]) ** 2 + (p[1] - c[0][1]) ** 2 + (p[2] - c[0][2]) ** 2, d1 = (p[0] - c[1][0]) ** 2 + (p[1] - c[1][1]) ** 2 + (p[2] - c[1][2]) ** 2;
+      const k = d0 <= d1 ? 0 : 1; s[k][0] += p[0]; s[k][1] += p[1]; s[k][2] += p[2]; s[k][3]++;
+    }
+    c = s.map((q, k) => q[3] ? [q[0] / q[3], q[1] / q[3], q[2] / q[3], q[3] / pts.length] : [...c[k].slice(0, 3), 0]);
+  }
+  return c.map(v => v.map(x => +x.toFixed(2)));
+}
+function cuffiaDi(raw, W, Hh, m) {
+  const top = m[10], chin = m[152], fh = Math.max(10, chin[1] - top[1]);
+  const xl = Math.min(m[234][0], m[454][0]), xr = Math.max(m[234][0], m[454][0]), fw = xr - xl;
+  const ci = (Math.round(m[50][1]) * W + Math.round(m[50][0])) * 3;          // guancia
+  const pelle = (ci >= 0 && ci + 2 < raw.length) ? lab(raw[ci], raw[ci + 1], raw[ci + 2]) : null;
+  return coloriZona(raw, W, Hh, xl + fw * 0.15, top[1] - fh * 0.40, xr - fw * 0.15, top[1] - fh * 0.04, pelle);
+}
+function distCuffia(X, Y) {     // distanza media pesata fra i colori principali (null = non si sa)
+  if (!X || !Y) return null;
+  const xs = X.filter(p => p[3] > 0.05), ys = Y.filter(q => q[3] > 0.05);
+  if (!xs.length || !ys.length) return null;
+  const d = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+  let s = 0, w = 0;
+  for (const p of xs) { s += p[3] * Math.min(...ys.map(q => d(p, q))); w += p[3]; }
+  for (const q of ys) { s += q[3] * Math.min(...xs.map(p => d(p, q))); w += q[3]; }
+  return s / w;
+}
+
 /* --- analisi di un'anteprima --- */
 const LATO_MIN = 40;           // volti più piccoli (sfondo) non si cercano
 const RIAVVIO_OGNI = Number(process.env.FAY_VOLTI_RIAVVIO || 150);   // il motore wasm cresce di memoria: ogni tanto si riparte puliti
@@ -139,13 +195,14 @@ async function analizzaOra(percorso) {
     const e = Float32Array.from(r[sf.outputNames[0]].data); let n = 0; for (const v of e) n += v * v; n = Math.sqrt(n);
     for (let i = 0; i < e.length; i++) e[i] /= n;
     // il riquadro si salva in proporzione (0-1): vale qualunque sia la misura dell'anteprima
-    righe.push({ box: [x / W, y / Hh, w / W, h / Hh].map(v => +v.toFixed(4)), lato, emb: Buffer.from(e.buffer) });
+    let cuffia = null; try { cuffia = cuffiaDi(data, W, Hh, m); } catch (_) {}
+    righe.push({ box: [x / W, y / Hh, w / W, h / Hh].map(v => +v.toFixed(4)), lato, emb: Buffer.from(e.buffer), cuffia });
   }
   righe.sort((a, b) => b.lato - a.lato);           // volto 0 = il più grande
   db.exec("BEGIN");
   try {
     stViaVolti.run(percorso);
-    righe.forEach((r, i) => stVolto.run(percorso, i, JSON.stringify(r.box), r.lato, r.emb));
+    righe.forEach((r, i) => stVolto.run(percorso, i, JSON.stringify(r.box), r.lato, r.emb, r.cuffia ? JSON.stringify(r.cuffia) : null));
     stFatta.run(percorso, Math.round(st.mtimeMs), st.size, righe.length);
     db.exec("COMMIT");
   } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -190,7 +247,9 @@ function preparaGiornata(srv) {
 }
 
 /* --- ricerca --- */
-const SOGLIA = 0.5;            // sotto: non si mostra. Da 0,65 in su: «sicura»
+const SOGLIA = 0.5;            // sotto: non si mostra mai
+const SICURA = 0.65;           // da qui in su: «sicura»
+const CUFFIA_SIMILE = 12;      // distanza di colore (Lab) sotto cui la cuffia è «la stessa»
 const attese = new Map();
 function dot(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
 const vettore = buf => new Float32Array(buf.buffer, buf.byteOffset, buf.byteLength / 4);
@@ -206,13 +265,29 @@ async function cerca({ percorso, volto }) {
   if (!miei.length) return { ok: true, volti, scelto: null, risultati: [], fatte, totale };
   const scelto = Math.max(0, Math.min(miei.length - 1, Number.isInteger(volto) ? volto : 0));
   const q = vettore(miei[scelto].emb);
-  const migliori = new Map();                     // per ogni foto vale il suo volto più somigliante
+  const cq = miei[scelto].cuffia ? JSON.parse(miei[scelto].cuffia) : null;
+  /* (7 dic, dopo la prova dell'utente) due livelli:
+     · «sicura»   = volto ≥ 0,65 (su 465 foto: giuste il 100%)
+     · «possibile» = volto 0,50–0,65 E cuffia dello stesso colore (giuste il 59%; senza il controllo
+       della cuffia erano giuste solo il 12%: bambini diversi con cuffie diverse).
+     Tutto il resto non si propone. */
+  const migliori = new Map();                     // per ogni foto vale il suo volto migliore
   for (const r of qVoltiGiornata.iterate(srv.replace(/[\\%_]/g, "\\$&") + "/%")) {
     if (r.percorso === percorso) continue;
     const s = dot(q, vettore(r.emb));
-    if (s >= SOGLIA && s > (migliori.get(r.percorso) ?? -1)) migliori.set(r.percorso, s);
+    let livello = null;
+    if (s >= SICURA) livello = 2;
+    else if (s >= SOGLIA) {
+      const dc = distCuffia(cq, r.cuffia ? JSON.parse(r.cuffia) : null);
+      if (dc != null && dc < CUFFIA_SIMILE) livello = 1;
+    }
+    if (!livello) continue;
+    const prima = migliori.get(r.percorso);
+    if (!prima || livello > prima.livello || (livello === prima.livello && s > prima.s)) migliori.set(r.percorso, { livello, s, i: r.i });
   }
-  const risultati = [...migliori].sort((a, b) => b[1] - a[1]).slice(0, 120).map(([p, s]) => ({ percorso: p, s: +s.toFixed(3) }));
+  // i = quale volto di quella foto è stato riconosciuto (la pagina ne mostra il ritaglio)
+  const risultati = [...migliori].sort((a, b) => (b[1].livello - a[1].livello) || (b[1].s - a[1].s)).slice(0, 120)
+    .map(([p, v]) => ({ percorso: p, s: +v.s.toFixed(3), sicura: v.livello === 2, i: v.i }));
   return { ok: true, volti, scelto, risultati, fatte, totale };
 }
 async function ritaglio({ percorso, i }) {

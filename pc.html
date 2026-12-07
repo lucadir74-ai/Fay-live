@@ -63,6 +63,8 @@
   #simBar .simv img.on{border-color:#F5B942;opacity:1}
   #simBar .simnote{font-size:12px;opacity:.8}
   .cell.simdubbio{outline:3px dashed #F5B942;outline-offset:-3px}
+  /* il viso riconosciuto, in un angolo: nelle foto di gruppo si vede subito chi è */
+  .cell img.simfaccia{position:absolute;right:6px;top:6px;width:58px;height:68px;object-fit:cover;border-radius:7px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.6);display:block}
   #simBar .simdub{display:inline-block;width:14px;height:10px;border:2px dashed #F5B942;vertical-align:middle;margin:0 3px}
   #letterTabs{flex:1;min-width:0;display:flex;gap:8px;padding:8px 16px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
   #letterTabs::-webkit-scrollbar{display:none}
@@ -473,6 +475,7 @@
     <span class="simv" id="simVolti"></span>
     <span class="simnote" id="simNota"></span>
     <div class="spacer" style="flex:1"></div>
+    <button id="simPossibili" hidden title="Foto con volto meno somigliante ma stessa cuffia: vanno controllate a occhio"></button>
     <button id="simEsci">✕ Torna al rullo</button>
   </div>
 
@@ -4690,7 +4693,7 @@ function filteredPhotos(){
     // giornata cambiata o foto cercata sparita: la ricerca non vale più
     if(state.byCode.get(S.da.code) !== S.da){ state.simili = null; $("simBar").hidden = true; }
     // una foto tolta nel frattempo non deve restare in vista (né stampabile da qui)
-    else return S.lista.filter(x => state.byCode.get(x.code) === x);
+    else return S.lista.filter(x => state.byCode.get(x.code) === x && (S.conPossibili || S.sicure.has(x.id)));
   }
   let list = state.activeLetter? state.photos.filter(p=>p.letter===state.activeLetter) : state.photos;
   if(!state.filter) return list;
@@ -4881,14 +4884,16 @@ function paintVisible(){
     el.classList.toggle("sel", state.selection.has(p.id));
     el.classList.toggle("focused", i===state.focusIdx);
     // «Trova simili»: le foto meno sicure si riconoscono dal bordo tratteggiato
-    el.classList.toggle("simdubbio", !!(state.simili && p !== state.simili.da && (state.simili.punteggi.get(p.id)||0) < 0.65));
+    el.classList.toggle("simdubbio", !!(state.simili && !state.simili.sicure.has(p.id)));
     let flags="";
     if(p.prints>0) flags+=`<span class="flag print">🖨${p.prints>1?"×"+p.prints:""}</span>`;
     if(p.exported) flags+=`<span class="flag exp">⇩</span>`;
     if(fotoModificata(p)) flags+=`<span class="flag mod" title="Foto modificata: luce, colore o ritocco">✎</span>`;
     const st=statusOf(p);
     const anteprima = p.thumbMod || p.thumb;
-    const html = (anteprima? `<img src="${anteprima}" alt="">` : "") + `<span class="code${st?" "+st:""}">${p.code}</span>` + (flags?`<span class="flags">${flags}</span>`:"");
+    const fc = state.simili && state.simili.facce.get(p.id);
+    const faccia = fc ? `<img class="simfaccia" alt="" title="Il viso riconosciuto in questa foto" src="/volti/ritaglio?percorso=${encodeURIComponent(fc.percorso)}&i=${fc.i}">` : "";
+    const html = (anteprima? `<img src="${anteprima}" alt="">` : "") + faccia + `<span class="code${st?" "+st:""}">${p.code}</span>` + (flags?`<span class="flags">${flags}</span>`:"");
     if(el._html!==html){ el.innerHTML=html; el._html=html; }
   }
 }
@@ -6940,12 +6945,19 @@ async function trovaSimili(p, volto){
   // percorso dell'anteprima → foto che questa pagina ha già (con il suo codice)
   const perAp = new Map();
   for(const x of state.photos){ const a = apDi(x); if(a) perAp.set(a, x); }
-  const punteggi = new Map([[p.id, 1]]), lista = [p];
+  /* (7 dic) di serie solo le «sicure» (volto molto somigliante). Le «possibili» (volto abbastanza
+     somigliante E stessa cuffia) solo a richiesta, col bordo tratteggiato. */
+  const sicure = new Set([p.id]), lista = [p], visti = new Set([p.id]);
+  const facce = new Map([[p.id, {percorso: ap, i: r.scelto}]]);   // per ogni foto, il viso riconosciuto
   for(const it of r.risultati){
     const x = perAp.get(it.percorso);
-    if(x && !punteggi.has(x.id)){ punteggi.set(x.id, it.s); lista.push(x); }
+    if(x && !visti.has(x.id)){
+      visti.add(x.id); lista.push(x); if(it.sicura) sicure.add(x.id);
+      if(Number.isInteger(it.i)) facce.set(x.id, {percorso: it.percorso, i: it.i});
+    }
   }
-  state.simili = {da:p, ap, lista, punteggi, volti:r.volti, scelto:r.scelto, fatte:r.fatte, totale:r.totale};
+  const tieni = state.simili && state.simili.da === p ? state.simili.conPossibili : false;
+  state.simili = {da:p, ap, lista, sicure, facce, conPossibili: tieni, volti:r.volti, scelto:r.scelto, fatte:r.fatte, totale:r.totale};
   if($("lightbox").classList.contains("open")) closeLightbox();
   ridisegnaSimili();
 }
@@ -6956,15 +6968,18 @@ function ridisegnaSimili(){
   cellPool.forEach(el=>el.remove()); cellPool.clear();
   wrap.scrollTop = 0;
   if(S){
-    const altre = S.lista.length - 1;
-    const sicure = S.lista.filter(x => x !== S.da && S.punteggi.get(x.id) >= 0.65).length;
-    $("simTesto").textContent = altre
-      ? `👤 Simili a ${S.da.code}: ${altre} foto (${sicure} molto probabili, ${altre - sicure} da controllare)`
-      : `👤 Nessun'altra foto con questo volto (${S.da.code})`;
+    const sicure = S.lista.filter(x => x !== S.da && S.sicure.has(x.id)).length;
+    const possibili = S.lista.length - 1 - sicure;
+    $("simTesto").textContent = sicure
+      ? `👤 Stesso volto di ${S.da.code}: ${sicure} foto`
+      : `👤 Nessun'altra foto sicura con il volto di ${S.da.code}`;
+    const bp = $("simPossibili");
+    bp.hidden = !possibili;
+    bp.textContent = S.conPossibili ? `Nascondi le ${possibili} possibili` : `Mostra anche ${possibili} possibil${possibili === 1 ? "e" : "i"}`;
     const mancano = Math.max(0, (S.totale||0) - (S.fatte||0));
     $("simNota").innerHTML = mancano
       ? `Volti ancora da preparare in ${mancano} foto della giornata: riprova tra poco per vederle tutte.`
-      : `Prima le più somiglianti. La prima è quella cercata. <span class="simdub"></span> = da controllare`;
+      : S.conPossibili && possibili ? `<span class="simdub"></span> = possibile, da controllare (stessa cuffia, volto meno sicuro)` : "";
     const box = $("simVolti");
     box.innerHTML = S.volti.length > 1
       ? "Volto: " + S.volti.map(v => `<img data-i="${v.i}" class="${v.i === S.scelto ? "on" : ""}" title="Cerca questo volto" src="/volti/ritaglio?percorso=${encodeURIComponent(S.ap)}&i=${v.i}" alt="">`).join("")
@@ -6974,6 +6989,7 @@ function ridisegnaSimili(){
   renderTabs(); layoutGrid(); updateThumbCloud();
 }
 function esciSimili(){ if(!state.simili) return; state.simili = null; ridisegnaSimili(); }
+$("simPossibili").onclick = ()=>{ if(!state.simili) return; state.simili.conPossibili = !state.simili.conPossibili; ridisegnaSimili(); };
 $("simEsci").onclick = esciSimili;
 $("lbSimili").onclick = ()=>{ $("lbMenu").hidden = true; const p = fotoAperta(); if(p) trovaSimili(p, null); };
 $("lbStage").onclick=e=>{ if(rit.on || tag.on) return; if(e.target.id==="lbStage" || e.target.id==="lbCanvas") closeLightbox(); };
