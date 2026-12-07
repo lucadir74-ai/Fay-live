@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 7 dic 2026 – pagina 7 dic (2) – traccia di ogni stampa – da provare
+
+- **Al Christmas (16:44:56, PC-YUO) è uscita AG-206 insieme ad AG-242**: AG-206 era nel PC da dieci minuti e non si poteva capire se fosse rimasta selezionata. Ora ogni stampa scrive nella sua riga «~stampa», dopo «giorno=…»: **da dove è partita** (barra selezione / confronto / foto aperta / anteprima / lista tablet), per la selezione **da che ora era selezionata ogni foto** e se **non si vedeva nella griglia** (altro rullo o ricerca), e quali foto **restavano selezionate** (es. stampa dalla foto aperta con AG-206 ancora selezionata). Nessun cambiamento per gli operatori.
+- Pagina di assistenza, tasto Stampe: sotto ogni stampa «partita da…» e segni arancioni «selezionata da prima: X (N min prima)» e «non si vedeva: X». Legge le stampe con like giorno=…* (anche quelle vecchie senza traccia).
+- Il report e il conteggio delle stampe di altri giorni leggono il giorno con una regex: non cambiano. Simulazione scratchpad\prova-traccia.mjs (funzioni vere estratte, caso AG-206/AG-242, riselezione, 30 foto, errore interno → la stampa va avanti) + lettura vera dal cloud (eq 365 = like 365).
+
 ### 7 dic 2026 – assistenza.html: tasto «Stampe» – da pubblicare
 
 - **Al Christmas «mandata una foto in stampa, ne sono uscite due diverse»:** nella pagina di assistenza c'è un terzo tasto **Stampe**: tutte le stampe del giorno nella sede del PC scelto (tutte le postazioni), con ora, postazione, codici mandati in stampa e fogli, le più recenti in alto. Segni: arancione = più foto diverse nella stessa stampa; giallo = foto già stampata nei 3 minuti prima (ristampa); grigio = foto di un altro giorno. Casella «cerca codice» (filtra senza riscaricare) e «Copia per l'assistenza». I dati sono le righe «~stampa» della tabella attivita (salgono sempre, anche con il cloud automatico spento): dicono cosa Fay Live ha MANDATO alla stampante, non cosa è uscito.

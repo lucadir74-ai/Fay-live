@@ -213,6 +213,29 @@ async function sedeDelPc(c) {
   const nome = String(c.sede || "").replace(/\s*\(ultima giornata.*\)\s*$/, "").trim().toLowerCase();
   return cacheSedi.find(s => String(s.nome || "").trim().toLowerCase() === nome) || null;
 }
+/* Traccia scritta da pc.html dal 7 dic (2) dopo "giorno=…", pezzi separati da " · ":
+   "da=barra selezione" · "sel: AG-206 dalle 16:36:10 NON in griglia, AG-242 dalle 16:44:40" ·
+   "restano selezionate: …". Le righe più vecchie non l'hanno (da = null). */
+function leggiTraccia(dettaglio, tStampa) {
+  const pezzi = String(dettaglio || "").split(" · ").slice(1);
+  const tr = { da: null, sel: "", restano: "", vecchie: [], fuori: [] };
+  pezzi.forEach(p => {
+    if (p.startsWith("da=")) tr.da = p.slice(3);
+    else if (p.startsWith("sel: ")) tr.sel = p.slice(5);
+    else if (p.startsWith("restano selezionate: ")) tr.restano = p.slice(21);
+  });
+  // foto selezionate più di 2 minuti prima della stampa, o che non si vedevano nella griglia
+  tr.sel.split(", ").forEach(x => {
+    const m = /^(\S+) dalle (\d\d):(\d\d):(\d\d)/.exec(x);
+    if (m) {
+      const d = new Date(tStampa); d.setHours(+m[2], +m[3], +m[4], 0);
+      const min = Math.round((tStampa - d.getTime()) / 60000);
+      if (min >= 2) tr.vecchie.push(`${m[1]} (${min} min prima)`);
+    }
+    if (/NON in griglia/.test(x)) tr.fuori.push(x.split(" ")[0]);
+  });
+  return tr;
+}
 const codiciDi = r => String(r.codici || "").split(",").map(x => x.trim()).filter(Boolean);
 async function caricaStampe(c, g, attuale) {
   const box = $("registro");
@@ -231,7 +254,8 @@ async function caricaStampe(c, g, attuale) {
     // stampe fatte QUEL giorno (anche su foto di altri giorni) + quelle vecchie senza "giorno=" nella giornata stessa
     const delGiorno = servizi.filter(s => s.data_servizio === g).map(s => s.id);
     const [a, b] = await Promise.all([
-      leggi(`attivita?select=*&azione=eq.~stampa&dettaglio=eq.${encodeURIComponent("giorno=" + g)}&servizio_id=in.(${ids})&order=creato_il.asc&limit=5000`),
+      // "like": dalla pagina 7 dic (2) dopo il giorno c'è la traccia (da dove è partita, selezione)
+      leggi(`attivita?select=*&azione=eq.~stampa&dettaglio=like.${encodeURIComponent("giorno=" + g + "*")}&servizio_id=in.(${ids})&order=creato_il.asc&limit=5000`),
       delGiorno.length ? leggi(`attivita?select=*&azione=eq.~stampa&dettaglio=is.null&servizio_id=in.(${delGiorno.join(",")})&order=creato_il.asc&limit=5000`) : []
     ]);
     if (!attuale()) return;
@@ -244,6 +268,7 @@ async function caricaStampe(c, g, attuale) {
       r._piu = new Set(cod).size > 1;
       r._ri = cod.filter(k => ultimaVolta.has(k) && t - ultimaVolta.get(k) < 180000);
       r._altro = dataDi.get(r.servizio_id) && dataDi.get(r.servizio_id) !== g ? dataDi.get(r.servizio_id) : null;
+      r._tr = leggiTraccia(r.dettaglio, t);
       cod.forEach(k => ultimaVolta.set(k, t));
     });
     stampeScaricate = { sede, g, righe, pc: c.pc };
@@ -275,14 +300,19 @@ function disegnaStampe() {
         if (r._piu) tag.push(`<span class="tag piu">${new Set(r._cod).size} foto diverse</span>`);
         if (r._ri.length) tag.push(`<span class="tag ri">ristampa di ${esc(r._ri.join(", "))}</span>`);
         if (r._altro) tag.push(`<span class="tag al">foto del ${esc(r._altro.split("-").reverse().slice(0, 2).join("/"))}</span>`);
+        const tr = r._tr;
+        if (tr.vecchie.length) tag.push(`<span class="tag piu">selezionata da prima: ${esc(tr.vecchie.join(", "))}</span>`);
+        if (tr.fuori.length) tag.push(`<span class="tag piu">non si vedeva: ${esc(tr.fuori.join(", "))}</span>`);
+        const da = tr.da ? `<div class="nota">partita da: <b>${esc(tr.da)}</b>${tr.sel ? ` · selezione: ${esc(tr.sel)}` : ""}${tr.restano ? ` · restavano selezionate: ${esc(tr.restano)}` : ""}</div>` : "";
         const n = Number(r.quante) || 0;
         return `<tr class="${r._piu ? "piu" : r._ri.length ? "ri" : ""}"><td style="white-space:nowrap"><b>${oraDi(new Date(r.creato_il))}</b><br><span class="nota">${esc(r.postazione || "?")}</span></td>` +
-          `<td><b>${esc(r._cod.join(", "))}</b> <span class="nota">· ${n === 1 ? "1 foglio" : n + " fogli"}</span>${tag.length ? "<br>" + tag.join("") : ""}</td></tr>`;
+          `<td><b>${esc(r._cod.join(", "))}</b> <span class="nota">· ${n === 1 ? "1 foglio" : n + " fogli"}</span>${tag.length ? "<br>" + tag.join("") : ""}${da}</td></tr>`;
       }).join("") + `</table>`;
     box.innerHTML = h;
     ultimoTesto = `Stampe ${sede.nome} del ${g}${cerca ? ` (solo «${cerca}»)` : ""}\n` + viste.map(r =>
       `${oraDi(new Date(r.creato_il))}  ${r.postazione || "?"}  x${r.quante}  ${r._cod.join(", ")}` +
-      (r._piu ? "  [più foto]" : "") + (r._ri.length ? `  [ristampa ${r._ri.join(", ")}]` : "") + (r._altro ? `  [foto del ${r._altro}]` : "")).join("\n");
+      (r._piu ? "  [più foto]" : "") + (r._ri.length ? `  [ristampa ${r._ri.join(", ")}]` : "") + (r._altro ? `  [foto del ${r._altro}]` : "") +
+      (r._tr.da ? `\n     partita da: ${r._tr.da}${r._tr.sel ? " · selezione: " + r._tr.sel : ""}${r._tr.restano ? " · restavano selezionate: " + r._tr.restano : ""}` : "")).join("\n");
   }
 }
 function scegliVista(v) {

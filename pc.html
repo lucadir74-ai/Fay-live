@@ -5008,7 +5008,18 @@ function selTutteVisibili(){
   updateSelBar(); paintVisible();
   toast(tutte ? "Selezione tolta" : list.length + " foto selezionate");
 }
+/* (7 dic) DA QUANDO UNA FOTO E' SELEZIONATA. Al Christmas una stampa è uscita con due foto
+   (AG-242 e AG-206, arrivata dieci minuti prima) e non si poteva capire se la seconda era
+   rimasta selezionata da prima. L'ora si segna qui, a ogni cambio della selezione, e finisce
+   nella riga della stampa (tracciaStampa), che la pagina di assistenza fa vedere. */
+const oreSel = new Map();
+function aggiornaOreSel(){
+  const ora = Date.now();
+  state.selection.forEach(id=>{ if(!oreSel.has(id)) oreSel.set(id, ora); });
+  Array.from(oreSel.keys()).forEach(id=>{ if(!state.selection.has(id)) oreSel.delete(id); });
+}
 function updateSelBar(){
+  aggiornaOreSel();
   $("selCount").textContent = state.selection.size;
   $("selBar").classList.toggle("show", state.selection.size>0);
 }
@@ -5162,7 +5173,7 @@ $("contiOk").onclick = async ()=>{
   if(conti.modo==="omaggi") await segnaStat(ripetute,"omaggi","in omaggio");
   else                      await segnaStat(ripetute,"scarti","segnate come scarto");
 };
-$("selPrint").onclick = async ()=>{ const set=selSet(); await printPhotos(set); fineVendita(set, true); };   // dopo la stampa niente finestra del QR
+$("selPrint").onclick = async ()=>{ const set=selSet(); await printPhotos(set, {da:"barra selezione"}); fineVendita(set, true); };   // dopo la stampa niente finestra del QR
 $("selExport").onclick = async ()=>{ const set=selSet(); await exportPhotos(set); fineVendita(set, true); };
 $("selSend").onclick = async ()=>{ const set=selSet(); await inviaDiretto(set); };
 $("lbSend").onclick = async ()=>{ const p=fotoAperta(); if(p) await inviaDiretto([p]); };
@@ -5335,7 +5346,7 @@ $("lbQr").onclick  = ()=>{
 };
 /* Da "Vedi insieme" si chiude la vendita senza dover tornare indietro: è lì che il
    cliente decide, e uscire dalla vista per stampare faceva perdere il filo. */
-$("cmpPrint").onclick = async ()=>{ const set=selSet(); if(!set.length) return; closeCompare(); await printPhotos(set); fineVendita(set, true); };   // dopo la stampa niente finestra del QR
+$("cmpPrint").onclick = async ()=>{ const set=selSet(); if(!set.length) return; closeCompare(); await printPhotos(set, {da:"confronto"}); fineVendita(set, true); };   // dopo la stampa niente finestra del QR
 $("cmpExport").onclick = async ()=>{ const set=selSet(); if(!set.length) return; closeCompare(); await exportPhotos(set); fineVendita(set, true); };
 $("cmpSend").onclick = async ()=>{ const set=selSet(); if(!set.length) return; closeCompare(); await inviaDiretto(set); };
 
@@ -5483,8 +5494,34 @@ function chiediCopie(preimpostato, set){
     try{ dlg.focus(); }catch(_){}
   });
 }
+/* (7 dic) TRACCIA DELLA STAMPA, scritta nel dettaglio della riga "~stampa" dopo "giorno=…"
+   (report e pc.html leggono il giorno con una regex: il resto non li tocca).
+   Dice da quale tasto è partita, da quando ogni foto era selezionata e se si vedeva nella
+   griglia (rullo/ricerca che si stava guardando), e quali foto restano selezionate. Si
+   prende al clic, prima della finestra delle copie: è la situazione che l'operatore aveva davanti. */
+function tracciaStampa(da, set){
+  try{
+    aggiornaOreSel();
+    const due = n=>String(n).padStart(2,"0");
+    const hm = t=>{ const d=new Date(t); return due(d.getHours())+":"+due(d.getMinutes())+":"+due(d.getSeconds()); };
+    const inGriglia = new Set(filteredPhotos().map(p=>p.id));
+    const nelSet = new Set(set.map(p=>p.id));
+    const pezzi = ["da=" + da];
+    if(da==="barra selezione" || da==="confronto"){
+      pezzi.push("sel: " + set.slice(0,20).map(p=>
+        p.code + (oreSel.has(p.id) ? " dalle "+hm(oreSel.get(p.id)) : "") + (inGriglia.has(p.id) ? "" : " NON in griglia")
+      ).join(", ") + (set.length>20 ? " e altre "+(set.length-20) : ""));
+    }
+    const altre = Array.from(state.selection).filter(id=>!nelSet.has(id))
+      .map(id=>state.photos.find(p=>p.id===id)).filter(Boolean);
+    if(altre.length) pezzi.push("restano selezionate: " + altre.slice(0,10).map(p=>
+      p.code + (oreSel.has(p.id) ? " dalle "+hm(oreSel.get(p.id)) : "")).join(", ") + (altre.length>10 ? " e altre "+(altre.length-10) : ""));
+    return pezzi.join(" · ");
+  }catch(_){ return "da=" + da; }
+}
 async function printPhotos(set, opzioni){
   if(!set.length){ toast("Nessuna foto da stampare"); return; }
+  const traccia = tracciaStampa((opzioni && opzioni.da) || "?", set);
   /* Se la richiesta arriva dal tablet le copie le ha gia' scelte il tablet: non si richiede.
      Se la stampa parte da qui, si chiede prima, una volta sola per tutto il gruppo. */
   let conLogo = true;                    // le stampe dal tablet escono sempre col logo
@@ -5495,7 +5532,7 @@ async function printPhotos(set, opzioni){
     set.forEach(p=>{ p.copie = n; });
     conLogo = !($("copNoLogo") && $("copNoLogo").checked);
   }
-  const stampa = s => doPrint(s, conLogo);
+  const stampa = s => doPrint(s, conLogo, traccia);
   // assicura che gli originali delle foto da stampare siano in coda di caricamento
   set.forEach(p=>{ queueOriginalUpload(p); askOriginal(p); });
   // pre-controllo disponibilità
@@ -5555,7 +5592,7 @@ async function printPhotos(set, opzioni){
   }
 }
 
-async function doPrint(set, conLogo=true){
+async function doPrint(set, conLogo=true, traccia=""){
   if(!set.length){ toast("Niente da stampare"); return; }
   /* (6 dic) OGNI STAMPA HA LA SUA FINESTRA. Prima si chiamavano tutte "faylive_print": se si
      lanciava una stampa mentre la precedente stava ancora preparando le foto (originali lenti
@@ -5685,7 +5722,7 @@ async function doPrint(set, conLogo=true){
        stampata in assoluto, non QUANDO: una ristampa fatta stasera finiva nel report della
        serata in cui la foto era stata scattata. Qui si lascia traccia della stampa con il
        giorno vero, così ogni report può separare le proprie stampe da quelle fatte altrove. */
-    registraStampaDelGiorno(set, copieDi);
+    registraStampaDelGiorno(set, copieDi, traccia);
 
     if(low) toast(`⚠ ${low} foto stampate in bassa qualità: originale non disponibile`);
     else toast(set.length===1
@@ -6885,7 +6922,7 @@ $("lbSelect").onclick=()=>{ const p=fotoAperta(); if(p){ toggleSel(p); paintLigh
    deve stare in barra, non dentro il menu Altro. Spazio fa la stessa cosa. */
 $("lbFav").onclick=()=>{ $("lbSelect").click(); };
 $("lbShow").onclick=()=>{ const p=fotoAperta(); if(p) presentSet([p]); };
-$("lbPrint").onclick=()=>{ const p=fotoAperta(); if(p) printPhotos([p]); };
+$("lbPrint").onclick=()=>{ const p=fotoAperta(); if(p) printPhotos([p], {da:"foto aperta"}); };
 /* ANTEPRIMA STAMPA (13 nov): la foto composta ESATTAMENTE come la stampa (stessa funzione
    renderFull: cornice bianca, mascherina o logo e scritta della sede aperta, taglio, luce e
    colore), ma mostrata qui invece di andare alla stampante. Il nome della sede è scritto in
@@ -6921,7 +6958,7 @@ $("lbAnteprima").onclick = async ()=>{
 };
 $("apChiudi").onclick = ()=>{ anteprimaDi = null; $("apDlg").close(); };
 $("apDlg").addEventListener("close", ()=>{ anteprimaDi = null; $("apImg").removeAttribute("src"); });
-$("apStampa").onclick = ()=>{ const p = anteprimaDi; $("apDlg").close(); if(p) printPhotos([p]); };
+$("apStampa").onclick = ()=>{ const p = anteprimaDi; $("apDlg").close(); if(p) printPhotos([p], {da:"anteprima"}); };
 $("lbExport").onclick=()=>{ const p=fotoAperta(); if(p) exportPhotos([p]); };
 
 /* --- cursori luce e colore --- */
@@ -8284,7 +8321,7 @@ $("giornoSelect").onchange = e=>{
    cui si è premuto Stampa) nel campo dettaglio. Il servizio_id resta quello delle foto:
    così il report di quella giornata sa quali stampe non gli appartengono, e il report di
    oggi sa quali stampe deve prendersi. */
-function registraStampaDelGiorno(set, copieDi){
+function registraStampaDelGiorno(set, copieDi, traccia){
   try{
     if(!sb || !cloud.servizio) return;
     const oggi = serviceDateStr();
@@ -8306,7 +8343,7 @@ function registraStampaDelGiorno(set, copieDi){
         quante: perRullo[L].fogli,
         postazione: nomePostazione(),
         esito: "ok",
-        dettaglio: "giorno=" + oggi,
+        dettaglio: "giorno=" + oggi + (traccia ? " · " + traccia : ""),   // il giorno resta PRIMO: assistenza lo cerca con "giorno=…*"
         creato_il: new Date().toISOString()
       }}).catch(()=>{});
     });
@@ -9679,7 +9716,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "7 dic 2026 (1)";
+const VERSIONE = "7 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
@@ -10502,7 +10539,7 @@ $("pqPrintAll").onclick=async ()=>{
   const codes=[...document.querySelectorAll(".pqChk:checked")].map(c=>c.dataset.code);
   const set=state.photos.filter(p=>codes.includes(p.code));
   pqDaRiaprire=false; $("pqDlg").close();
-  if(set.length) await printPhotos(set, {copieGiaDecise:true});
+  if(set.length) await printPhotos(set, {copieGiaDecise:true, da:"lista tablet"});
   // dopo la stampa, togli il flag da_stampare
   for(const p of set){ p.daStampare=false; p.consegna=null; p.consegnaDove=null; toccaLocale(p); if(sb&&p.dbId) scriviFoto(p.dbId, {da_stampare:false, consegna:null, consegna_dove:null}); }
   updatePrintQueueBadge();
