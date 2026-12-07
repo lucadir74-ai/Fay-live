@@ -449,7 +449,7 @@
     <input type="file" id="fileInput" webkitdirectory multiple hidden>
     <input type="file" id="restoreInput" webkitdirectory multiple hidden>
     <div class="spacer"></div>
-    <button id="btnSelAll" title="Seleziona tutte le foto che vedi — rullo attivo e ricerca compresi (Ctrl+A)">Seleziona tutte</button>
+    <button id="btnSelAll" title="Seleziona tutte le foto che vedi — rullo attivo e ricerca compresi (Ctrl+A). Cambiando rullo la selezione si svuota">Seleziona tutte</button>
   </header>
 
   <div id="letterBar" hidden>
@@ -2619,6 +2619,7 @@ async function importaFiles(files){
   // le foto nuove finivano in un rullo che non era quello aperto e sembrava non fosse successo nulla
   if(state.activeLetter!==L){
     state.activeLetter = L;
+    svuotaSelezione();
     state.focusIdx = -1;
     cellPool.forEach(el=>el.remove()); cellPool.clear();
     wrap.scrollTop = 0;
@@ -4745,7 +4746,9 @@ function renderTabs(){
   aggiornaFrecceRulli();
   nav.querySelectorAll(".ltab").forEach(b=>{
     b.onclick=()=>{
+      const prima = state.activeLetter;
       state.activeLetter = b.dataset.l || state.activeLetter;
+      if(state.activeLetter !== prima) svuotaSelezione();
       state.focusIdx = -1;
       cellPool.forEach(el=>el.remove()); cellPool.clear();
       wrap.scrollTop=0;
@@ -5024,7 +5027,11 @@ function updateSelBar(){
   $("selBar").classList.toggle("show", state.selection.size>0);
 }
 $("selRigen").onclick = ()=> rigeneraAnteprime(selSet());
-$("selClear").onclick = ()=>{ state.selection.clear(); state.ancoraSel=null; updateSelBar(); paintVisible(); };
+/* CAMBIO RULLO = SELEZIONE VUOTA (7 dic): prima le foto scelte su un rullo restavano
+   selezionate passando a un altro, e la stampa faceva uscire anche quelle. Ora cambiando
+   rullo (clic sulla scheda o import che apre il rullo nuovo) la selezione si svuota. */
+function svuotaSelezione(){ state.selection.clear(); state.ancoraSel=null; updateSelBar(); }
+$("selClear").onclick = ()=>{ svuotaSelezione(); paintVisible(); };
 $("btnSelAll").onclick = selTutteVisibili;
 document.addEventListener("keydown", e=>{
   if(!(e.ctrlKey||e.metaKey) || e.key.toLowerCase()!=="a") return;
@@ -9746,7 +9753,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "7 dic 2026 (4)";
+const VERSIONE = "7 dic 2026 (5)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

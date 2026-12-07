@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 7 dic 2026 – pagina 7 dic (5) – cambiando rullo la selezione si svuota – da provare
+
+- **Le foto selezionate su un rullo restavano selezionate passando a un altro, e la stampa faceva uscire anche quelle.** Scelta dell'utente: cambiando rullo (clic sulla scheda, o import che apre il rullo nuovo) la selezione si svuota.
+
 ### 7 dic 2026 – pagina 7 dic (4) – il tasto «-» nella griglia manda tutte le selezionate – da provare
 
 - **Selezionando più foto col mouse e premendo «-» andava sul monitor solo l'ultima cliccata:** il clic la rendeva anche la foto «evidenziata», e la regola del 29 nov mandava solo quella. Nuova scelta dell'utente: nella griglia il «-» manda **tutte le selezionate**; senza selezionate non manda niente (avviso). Una foto da sola si manda dall'anteprima aperta (Invio, poi «-»), come prima.
