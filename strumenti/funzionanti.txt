@@ -4,3 +4,4 @@ funzionante-2026-11-29-2 | 798551d3d9 | 2026-11-29 19:34 | 29 nov 2026 (18) - di
 funzionante-2026-11-29-3 | 90fa90c60e | 2026-11-29 19:38 | 29 nov 2026 (18) - aggiornamenti
 funzionante-2026-12-01 | a00cf33ca3 | 2026-12-01 16:39 | 1 dic 2026 (3) - chiusura e tasti
 funzionante-2026-12-03 | b4165c7b29 | 2026-12-03 18:06 | 3 dic 2026 (2) - accetta mitsubishi
+funzionante-2026-12-08 | fab9f59237 | 2026-12-08 20:14 | 8 dic 2026 (1) - provata dai ragazzi, funziona bene (segnata da remoto)
