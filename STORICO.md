@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 8 dic 2026 – programma n.1 (2026120801) – inserendo la scheda SD non si apre più la finestra sopra lo slideshow – da provare
+
+- **Al Christmas, inserendo una nuova scheda SD, si apriva la finestra con la cartella della scheda, ma sul monitor dello slideshow (davanti ai clienti) e non sul PC.** È la finestra automatica di Windows (AutoPlay), non di Fay Live; le foto si prendono già con «Importa cartella», quindi non serve. Ora a ogni avvio di Fay Live (centrale e postazione) si spegne AutoPlay per l'utente di Windows: è la stessa cosa di Impostazioni > Dispositivi > AutoPlay > Disattivato. Niente permesso da amministratore, vale subito e resta spento anche a Fay Live chiuso. Per riaccenderlo: Impostazioni > Bluetooth e dispositivi > AutoPlay.
+- Da provare: aprire Fay Live sul centrale (si aggiorna da solo con internet), inserire una scheda: non deve aprirsi nessuna finestra; poi «Importa cartella» come sempre.
+
 ### 7 dic 2026 – pagina 7 dic (5) – cambiando rullo la selezione si svuota – da provare
 
 - **Le foto selezionate su un rullo restavano selezionate passando a un altro, e la stampa faceva uscire anche quelle.** Scelta dell'utente: cambiando rullo (clic sulla scheda, o import che apre il rullo nuovo) la selezione si svuota.

@@ -540,8 +540,25 @@ function Icona-Unica {
   }
 }
 
+# (8 dic) FINESTRA DELLA SCHEDA SOPRA LO SLIDESHOW. Al Christmas, inserendo una nuova scheda SD,
+# Windows apriva da solo la finestra con la cartella della scheda (AutoPlay). Si apriva sul
+# monitor dello slideshow, davanti ai clienti, e sul PC non si vedeva: per chiuderla bisognava
+# andarla a cercare. Le foto si prendono gia' da Fay Live ("Importa cartella"), quella finestra
+# non serve: a ogni avvio di Fay Live si spegne AutoPlay per questo utente di Windows (e' la stessa
+# cosa di Impostazioni > Dispositivi > AutoPlay > Disattivato). Non serve il permesso da
+# amministratore e vale subito, anche a Fay Live chiuso.
+function Spegni-AutoPlay {
+  try {
+    $k = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers'
+    if (-not (Test-Path $k)) { New-Item -Path $k -Force | Out-Null }
+    $ora = (Get-ItemProperty -Path $k -Name DisableAutoplay -ErrorAction SilentlyContinue).DisableAutoplay
+    if ($ora -ne 1) { Set-ItemProperty -Path $k -Name DisableAutoplay -Value 1 -Type DWord }
+  } catch { }
+}
+
 function Scelta-Ruolo {
   Icona-Unica
+  Spegni-AutoPlay
   Write-Host ""
   Write-Host "  FAY LIVE" -ForegroundColor Cyan
   Write-Host ""

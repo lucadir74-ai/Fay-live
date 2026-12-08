@@ -1,10 +1,10 @@
 {
-    "versione":  2026120606,
-    "data":  "6 dic 2026 n.6",
-    "note":  "PC centrale lento: la spia scrive [LENTO] nel registro con CPU e lavori in corso",
+    "versione":  2026120801,
+    "data":  "8 dic 2026 n.1",
+    "note":  "Inserendo la scheda SD non si apre piu' la finestra della cartella (sopra lo slideshow)",
     "file":  {
                  "server.mjs":  "de55a5aff44520319ffe75edfda8ccd6c1df8eef7ebb5b8e1612efe6e8f30cbc",
-                 "rete.ps1":  "58e6b3d2d4cfe0982d8efcecbdb8ad7e36aa333fbd12ccadf65d4066a6d630d0",
+                 "rete.ps1":  "cbd5e7b58eeb33db1a2aa64b9afb0d9d51a7c0366ac2ff1c47e15d8e3ccdc2b1",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "12a1b99ca7a1d6f077e6d1c78c1ec4379d1f721320226813c9280c598e70da3b",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
