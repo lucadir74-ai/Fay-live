@@ -34,6 +34,13 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 8 dic 2026 – programma n.2 (2026120802) – le cartelle aperte sul monitor dello slideshow tornano sul PC – da provare
+
+- **Al Christmas, aprendo la scheda da Esplora risorse, la finestra «non si apriva»:** Windows la apriva sul monitor dei clienti, dietro o sopra lo slideshow (la apre dove era l'ultima volta, o sullo schermo della finestra cliccata per ultima, per esempio lo slideshow quando si clicca per lo schermo pieno). Fay Live non cambia nessuna impostazione degli schermi; la causa esatta sul loro PC non è verificata.
+- Ora, sul PC centrale, finché Fay Live è acceso, un controllo nascosto guarda ogni secondo le finestre di Esplora risorse: se una si trova su uno schermo diverso da quello della finestra di Fay Live, la riporta lì (al centro, o a tutto schermo se lo era) e la mette davanti. Tocca solo le cartelle (non Chrome, non lo slideshow, non altri programmi); con un solo schermo non fa niente; si ferma da solo quando il PC centrale si spegne. Parte da `_avvio.bat` (scelta 1), non serve ripreparare il PC.
+- Limite voluto: una cartella non si può tenere sul monitor dello slideshow (torna sul PC entro un secondo).
+- Provato solo che il codice si compila (C# 5, come Windows PowerShell): **da provare sul PC vero** con il monitor collegato: slideshow avviato, clic sul monitor, aprire la scheda da Esplora risorse → deve comparire sul PC.
+
 ### 8 dic 2026 – programma n.1 (2026120801) – inserendo la scheda SD non si apre più la finestra sopra lo slideshow – da provare
 
 - **Al Christmas, inserendo una nuova scheda SD, si apriva la finestra con la cartella della scheda, ma sul monitor dello slideshow (davanti ai clienti) e non sul PC.** È la finestra automatica di Windows (AutoPlay), non di Fay Live; le foto si prendono già con «Importa cartella», quindi non serve. Ora a ogni avvio di Fay Live (centrale e postazione) si spegne AutoPlay per l'utente di Windows: è la stessa cosa di Impostazioni > Dispositivi > AutoPlay > Disattivato. Niente permesso da amministratore, vale subito e resta spento anche a Fay Live chiuso. Per riaccenderlo: Impostazioni > Bluetooth e dispositivi > AutoPlay.

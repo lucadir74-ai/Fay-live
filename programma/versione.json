@@ -1,13 +1,13 @@
 {
-    "versione":  2026120801,
-    "data":  "8 dic 2026 n.1",
-    "note":  "Inserendo la scheda SD non si apre piu' la finestra della cartella (sopra lo slideshow)",
+    "versione":  2026120802,
+    "data":  "8 dic 2026 n.2",
+    "note":  "Le cartelle aperte sul monitor dello slideshow tornano da sole sullo schermo del PC",
     "file":  {
                  "server.mjs":  "de55a5aff44520319ffe75edfda8ccd6c1df8eef7ebb5b8e1612efe6e8f30cbc",
-                 "rete.ps1":  "cbd5e7b58eeb33db1a2aa64b9afb0d9d51a7c0366ac2ff1c47e15d8e3ccdc2b1",
+                 "rete.ps1":  "faaef3f1942100ad2fcf51f239d6e8f621f2f5860bea1f75043499842f8044eb",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "12a1b99ca7a1d6f077e6d1c78c1ec4379d1f721320226813c9280c598e70da3b",
-                 "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
+                 "_avvio.bat":  "6f4a495fba4c4e1eb1a54b7bc0a80f5e36d1fbd5f3bb39e77f38b2e5355604ca",
                  "_motore.bat":  "71d3df2c77e5de3a68ee7faeb271c191b92790298600ab76173ee852400c72b3",
                  "Cloud.bat":  "1c5cef6b6009c2c290390ccc4277107d979f38c0f0d63744572902970de3cca0",
                  "Diagnosi cavo.bat":  "5e89180df0c0ed725945b7c57b5c2f13f940eb897e2ed374eb1d80ee2b6f2518",

@@ -1,6 +1,6 @@
 ﻿# Fay Live - configurazione rete via cavo (PC centrale e postazioni)
 param(
-  [Parameter(Mandatory=$true)][ValidateSet('centrale','postazione','avvio','apri','apricentrale','scelta','prepara','diagnosi','finestra')][string]$Azione,
+  [Parameter(Mandatory=$true)][ValidateSet('centrale','postazione','avvio','apri','apricentrale','scelta','prepara','diagnosi','finestra','cartelle')][string]$Azione,
   [switch]$Silenzioso,
   [switch]$Nascosto,          # lanciato da un'attivita' pianificata: niente finestre, niente attese di tasti
   [string]$Cartella = ''      # cartella di Fay Live quando lo script gira dalla copia protetta
@@ -716,6 +716,116 @@ function Finestra-SenzaPausa {
   } catch { }
 }
 
+# (8 dic) CARTELLA DELLA SCHEDA SUL MONITOR DELLO SLIDESHOW. Al Christmas, aprendo la scheda da
+# Esplora risorse, la finestra non si vedeva sul PC: Windows la apriva sul monitor dei clienti,
+# dietro o sopra lo slideshow (Windows la apre dove era l'ultima, o sullo schermo della finestra
+# cliccata per ultima, per esempio lo slideshow). Finche' il PC centrale e' acceso, questo
+# controllo nascosto guarda ogni secondo le finestre di Esplora risorse: se una sta su uno
+# schermo diverso da quello della finestra di Fay Live (il PC), la riporta li' e la mette davanti.
+# Tocca SOLO le finestre delle cartelle: non Chrome, non lo slideshow, non altri programmi.
+# Con un solo schermo non fa niente. Si ferma da solo quando il PC centrale si spegne.
+function Guarda-Cartelle {
+  try {
+    if (-not ('FayLive.Cartelle' -as [type])) {
+      Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+namespace FayLive {
+  public static class Cartelle {
+    [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
+    public delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(POINT p, uint f);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO i);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr dopo, int x, int y, int w, int a, uint f);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+
+    static string Classe(IntPtr h) { StringBuilder c = new StringBuilder(64); GetClassName(h, c, 64); return c.ToString(); }
+    static string Titolo(IntPtr h) { StringBuilder t = new StringBuilder(256); GetWindowText(h, t, 256); return t.ToString(); }
+
+    // Lo schermo del PC = quello dove sta la finestra di Fay Live dell'operatore ("Gestione serata").
+    // Se non si trova (o e' ridotta a icona): lo schermo principale di Windows.
+    static IntPtr SchermoPC() {
+      IntPtr trovato = IntPtr.Zero;
+      EnumWindows(delegate(IntPtr h, IntPtr l) {
+        if (IsWindowVisible(h) && !IsIconic(h) && Classe(h).StartsWith("Chrome_WidgetWin") && Titolo(h).Contains("Gestione serata")) {
+          trovato = MonitorFromWindow(h, 2);                    // 2 = schermo piu' vicino
+          return false;
+        }
+        return true;
+      }, IntPtr.Zero);
+      if (trovato != IntPtr.Zero) return trovato;
+      return MonitorFromPoint(new POINT(), 1);                  // 1 = schermo principale
+    }
+
+    // quante finestre ha riportato sul PC in questo giro
+    public static int Riporta() {
+      IntPtr pc = SchermoPC();
+      MONITORINFO mi = new MONITORINFO();
+      mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+      if (!GetMonitorInfo(pc, ref mi)) return 0;
+      RECT area = mi.rcWork;                                    // il PC, senza la barra in basso
+      int spostate = 0;
+      EnumWindows(delegate(IntPtr h, IntPtr l) {
+        try {
+          if (Classe(h) != "CabinetWClass") return true;       // solo le cartelle di Esplora risorse
+          if (!IsWindowVisible(h) || IsIconic(h)) return true;
+          if (MonitorFromWindow(h, 2) == pc) return true;       // gia' sul PC
+          bool grande = IsZoomed(h);
+          if (grande) ShowWindow(h, 9);                         // 9 = ripristina, per poterla spostare
+          RECT r;
+          if (!GetWindowRect(h, out r)) return true;
+          int aw = area.Right - area.Left, ah = area.Bottom - area.Top;
+          int w = Math.Min(r.Right - r.Left, aw), a = Math.Min(r.Bottom - r.Top, ah);
+          if (w < 400) w = Math.Min(900, aw);
+          if (a < 300) a = Math.Min(600, ah);
+          int x = area.Left + (aw - w) / 2, y = area.Top + (ah - a) / 2;
+          SetWindowPos(h, IntPtr.Zero, x, y, w, a, 0x0004 | 0x0010); // senza cambiare ordine ne' attivarla
+          if (grande) ShowWindow(h, 3);                         // 3 = di nuovo a tutto schermo, sul PC
+          SetForegroundWindow(h);
+          spostate++;
+        } catch { }
+        return true;
+      }, IntPtr.Zero);
+      return spostate;
+    }
+  }
+}
+'@
+    }
+  } catch { return }   # se non si riesce a preparare il controllo, Fay Live va avanti come prima
+  $acceso = {
+    $c = New-Object System.Net.Sockets.TcpClient
+    try { $r = $c.BeginConnect('127.0.0.1', $PORTA, $null, $null); return ($r.AsyncWaitHandle.WaitOne(1000) -and $c.Connected) }
+    catch { return $false } finally { $c.Close() }
+  }
+  # aspetta che il PC centrale sia acceso (fino a 2 minuti), poi controlla finche' resta acceso
+  $visto = $false
+  for ($i = 0; $i -lt 60 -and -not $visto; $i++) { $visto = & $acceso; if (-not $visto) { Start-Sleep -Seconds 2 } }
+  if (-not $visto) { return }
+  $spento = 0; $giro = 0
+  while ($true) {
+    try { [void][FayLive.Cartelle]::Riporta() } catch { }
+    Start-Sleep -Milliseconds 1000
+    $giro++
+    if ($giro % 10 -eq 0) {   # ogni 10 secondi: il PC centrale e' ancora acceso?
+      if (& $acceso) { $spento = 0 } else { $spento++; if ($spento -ge 2) { return } }
+    }
+  }
+}
+
 switch ($Azione) {
   # parte in parallelo al programma (start /b in _motore.bat): cmd rimette la finestra com'era
   # ogni volta che un comando finisce, quindi la si cambia quando il programma e' gia' partito
@@ -729,4 +839,5 @@ switch ($Azione) {
   'avvio'      { Controllo-Avvio }
   'apri'       { Apri-Postazione }
   'apricentrale' { Apri-Centrale }
+  'cartelle'   { Guarda-Cartelle; exit 0 }
 }
