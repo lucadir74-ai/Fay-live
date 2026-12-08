@@ -54,6 +54,18 @@
      con la rotellina del mouse o trascinando sul touch. */
   #letterBar{display:flex;align-items:stretch;background:var(--surface);border-bottom:1px solid var(--line)}
   #letterBar[hidden]{display:none}
+  /* ricerca per volto (prototipo 7 dic): barra sopra la griglia quando si guardano le foto simili */
+  #simBar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:8px 16px;background:#1d2a3a;border-bottom:1px solid var(--line);color:#e8eef6}
+  #simBar[hidden]{display:none}
+  #simBar #simTesto{font-weight:600}
+  #simBar .simv{display:flex;gap:6px;align-items:center}
+  #simBar .simv img{width:40px;height:46px;object-fit:cover;border-radius:6px;border:2px solid transparent;cursor:pointer;opacity:.75}
+  #simBar .simv img.on{border-color:#F5B942;opacity:1}
+  #simBar .simnote{font-size:12px;opacity:.8}
+  .cell.simdubbio{outline:3px dashed #F5B942;outline-offset:-3px}
+  /* il viso riconosciuto, in un angolo: nelle foto di gruppo si vede subito chi è */
+  .cell img.simfaccia{position:absolute;right:6px;top:6px;width:58px;height:68px;object-fit:cover;border-radius:7px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.6);display:block}
+  #simBar .simdub{display:inline-block;width:14px;height:10px;border:2px dashed #F5B942;vertical-align:middle;margin:0 3px}
   #letterTabs{flex:1;min-width:0;display:flex;gap:8px;padding:8px 16px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
   #letterTabs::-webkit-scrollbar{display:none}
   .ltArrow{flex:0 0 auto;width:34px;padding:0;border:0;border-radius:0;background:var(--surface2);color:var(--ink);font-size:22px;font-weight:700;line-height:1;cursor:pointer}
@@ -458,6 +470,15 @@
     <button id="ltNext" class="ltArrow" title="Rulli successivi" hidden>›</button>
   </div>
 
+  <div id="simBar" hidden>
+    <span id="simTesto"></span>
+    <span class="simv" id="simVolti"></span>
+    <span class="simnote" id="simNota"></span>
+    <div class="spacer" style="flex:1"></div>
+    <button id="simPossibili" hidden title="Foto con volto meno somigliante ma stessa cuffia: vanno controllate a occhio"></button>
+    <button id="simEsci">✕ Torna al rullo</button>
+  </div>
+
   <div id="progWrap">
     <span id="progLabel">0/0</span>
     <div id="progTrack"><div id="progFill"></div></div>
@@ -511,6 +532,7 @@
         <button id="lbAnteprima" title="Mostra la foto come esce dalla stampante: cornice, mascherina e taglio della sede aperta. Non stampa niente">👁 Anteprima stampa</button>
         <button id="lbPrint" class="primary">Stampa</button>
         <button id="lbShow">Monitor <kbd>-</kbd></button>
+        <button id="lbSimili" hidden title="Mostra le foto della giornata con lo stesso volto (solo una ricerca: i codici non cambiano)">👤 Trova simili</button>
         <button id="lbMore" title="Altre azioni">Altro ▾</button>
         <button id="lbClose">Chiudi <kbd>esc</kbd></button>
         <div id="lbMenu" hidden>
@@ -4667,6 +4689,13 @@ function parseCodes(raw){
   return { tokens, found, missing };
 }
 function filteredPhotos(){
+  if(state.simili){                               // «Trova simili»: si vedono solo quelle
+    const S = state.simili;
+    // giornata cambiata o foto cercata sparita: la ricerca non vale più
+    if(state.byCode.get(S.da.code) !== S.da){ state.simili = null; $("simBar").hidden = true; svuotaSelezione(); }
+    // una foto tolta nel frattempo non deve restare in vista (né stampabile da qui)
+    else return S.lista.filter(x => state.byCode.get(x.code) === x && (S.conPossibili || S.sicure.has(x.id)));
+  }
   let list = state.activeLetter? state.photos.filter(p=>p.letter===state.activeLetter) : state.photos;
   if(!state.filter) return list;
   const ex=parseQuery(state.filter);
@@ -4747,8 +4776,12 @@ function renderTabs(){
   nav.querySelectorAll(".ltab").forEach(b=>{
     b.onclick=()=>{
       const prima = state.activeLetter;
+      // un rullo scelto chiude «Trova simili»: le foto viste lì erano di più rulli, quindi la
+      // selezione si svuota sempre (mai foto selezionate che non si vedono)
+      const eraSimili = !!state.simili;
+      if(eraSimili){ state.simili = null; $("simBar").hidden = true; }
       state.activeLetter = b.dataset.l || state.activeLetter;
-      if(state.activeLetter !== prima) svuotaSelezione();
+      if(eraSimili || state.activeLetter !== prima) svuotaSelezione();
       state.focusIdx = -1;
       cellPool.forEach(el=>el.remove()); cellPool.clear();
       wrap.scrollTop=0;
@@ -4856,13 +4889,17 @@ function paintVisible(){
     el.style.top =(PADX+Math.floor(i/cols)*(CELL+GAP))+"px";
     el.classList.toggle("sel", state.selection.has(p.id));
     el.classList.toggle("focused", i===state.focusIdx);
+    // «Trova simili»: le foto meno sicure si riconoscono dal bordo tratteggiato
+    el.classList.toggle("simdubbio", !!(state.simili && !state.simili.sicure.has(p.id)));
     let flags="";
     if(p.prints>0) flags+=`<span class="flag print">🖨${p.prints>1?"×"+p.prints:""}</span>`;
     if(p.exported) flags+=`<span class="flag exp">⇩</span>`;
     if(fotoModificata(p)) flags+=`<span class="flag mod" title="Foto modificata: luce, colore o ritocco">✎</span>`;
     const st=statusOf(p);
     const anteprima = p.thumbMod || p.thumb;
-    const html = (anteprima? `<img src="${anteprima}" alt="">` : "") + `<span class="code${st?" "+st:""}">${p.code}</span>` + (flags?`<span class="flags">${flags}</span>`:"");
+    const fc = state.simili && state.simili.facce.get(p.id);
+    const faccia = fc ? `<img class="simfaccia" alt="" title="Il viso riconosciuto in questa foto" src="/volti/ritaglio?percorso=${encodeURIComponent(fc.percorso)}&i=${fc.i}">` : "";
+    const html = (anteprima? `<img src="${anteprima}" alt="">` : "") + faccia + `<span class="code${st?" "+st:""}">${p.code}</span>` + (flags?`<span class="flags">${flags}</span>`:"");
     if(el._html!==html){ el.innerHTML=html; el._html=html; }
   }
 }
@@ -6940,6 +6977,99 @@ $("lbMore").onclick = e=>{ e.stopPropagation(); $("lbMenu").hidden = !$("lbMenu"
 $("lbMenu").onclick = ()=>{ $("lbMenu").hidden = true; };   // scelta fatta: si richiude
 $("lbTop").onclick = e=>{ if(!e.target.closest("#lbMore,#lbMenu")) $("lbMenu").hidden = true; };
 $("lbClose").onclick=()=>{ $("lbMenu").hidden = true; closeLightbox(); };
+
+/* ---------- TROVA SIMILI (prototipo 7 dic) ----------
+   Dalla foto aperta si chiedono al PC centrale le foto della stessa giornata con lo stesso volto
+   (programma volti.mjs, acceso solo se il centrale parte con FAY_VOLTI=1). È SOLO UNA VISTA:
+   il centrale risponde con i percorsi delle anteprime, qui si mostrano le foto che la pagina ha
+   già, ognuna col suo codice di sempre. Nessun codice viene creato, cambiato o riassegnato. */
+function apDi(p){
+  const u = p && p.anteprimaUrl; if(!u) return null;
+  const i = u.indexOf("/anteprime/"); if(i < 0) return null;
+  try{ return decodeURIComponent(u.slice(i + 11).split("?")[0]); }catch(_){ return null; }
+}
+async function chiamaVolti(url, corpo){
+  const ac = new AbortController(), t = setTimeout(()=>ac.abort(), 35000);
+  try{
+    const r = await fetch(url, {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(corpo), signal:ac.signal});
+    return await r.json();
+  }catch(e){ return {ok:false, motivo: e && e.name === "AbortError" ? "il PC centrale non risponde" : String(e && e.message || e)}; }
+  finally{ clearTimeout(t); }
+}
+async function controllaVolti(){
+  let on = false;
+  if(suCentrale()){
+    const ac = new AbortController(), t = setTimeout(()=>ac.abort(), 4000);
+    try{ const r = await (await fetch("/volti/stato", {signal:ac.signal})).json(); on = !!(r && r.possibile); }catch(_){}
+    finally{ clearTimeout(t); }
+  }
+  $("lbSimili").hidden = !on;
+}
+setTimeout(controllaVolti, 1500); setInterval(controllaVolti, 60000);
+
+async function trovaSimili(p, volto){
+  const ap = apDi(p);
+  if(!ap){ toast("Questa foto non ha ancora l'anteprima sul PC centrale: riprova tra poco", 6000); return; }
+  const btn = $("lbSimili"), prima = btn.textContent;
+  btn.disabled = true; btn.textContent = "👤 Cerco…";
+  let r;
+  try{ r = await chiamaVolti("/volti/cerca", {percorso:ap, volto: Number.isInteger(volto) ? volto : null}); }
+  finally{ btn.disabled = false; btn.textContent = prima; }
+  if(!r || !r.ok){ toast("Ricerca per volto: " + ((r && r.motivo) || "non disponibile"), 7000); return; }
+  if(!r.volti || !r.volti.length){ toast("In questa foto non trovo un volto abbastanza grande da cercare", 6000); return; }
+  // percorso dell'anteprima → foto che questa pagina ha già (con il suo codice)
+  const perAp = new Map();
+  for(const x of state.photos){ const a = apDi(x); if(a) perAp.set(a, x); }
+  /* (7 dic) di serie solo le «sicure» (volto molto somigliante). Le «possibili» (volto abbastanza
+     somigliante E stessa cuffia) solo a richiesta, col bordo tratteggiato. */
+  const sicure = new Set([p.id]), lista = [p], visti = new Set([p.id]);
+  const facce = new Map([[p.id, {percorso: ap, i: r.scelto}]]);   // per ogni foto, il viso riconosciuto
+  for(const it of r.risultati){
+    const x = perAp.get(it.percorso);
+    if(x && !visti.has(x.id)){
+      visti.add(x.id); lista.push(x); if(it.sicura) sicure.add(x.id);
+      if(Number.isInteger(it.i)) facce.set(x.id, {percorso: it.percorso, i: it.i});
+    }
+  }
+  const tieni = state.simili && state.simili.da === p ? state.simili.conPossibili : false;
+  state.simili = {da:p, ap, lista, sicure, facce, conPossibili: tieni, volti:r.volti, scelto:r.scelto, fatte:r.fatte, totale:r.totale};
+  if($("lightbox").classList.contains("open")) closeLightbox();
+  ridisegnaSimili();
+}
+function ridisegnaSimili(){
+  const S = state.simili;
+  $("simBar").hidden = !S;
+  // la vista cambia (entrata, altro volto, possibili sì/no, uscita): la selezione si svuota,
+  // così non resta mai selezionata una foto che non si vede (il tasto − manda tutte le selezionate)
+  svuotaSelezione();
+  state.focusIdx = -1;
+  cellPool.forEach(el=>el.remove()); cellPool.clear();
+  wrap.scrollTop = 0;
+  if(S){
+    const sicure = S.lista.filter(x => x !== S.da && S.sicure.has(x.id)).length;
+    const possibili = S.lista.length - 1 - sicure;
+    $("simTesto").textContent = sicure
+      ? `👤 Stesso volto di ${S.da.code}: ${sicure} foto`
+      : `👤 Nessun'altra foto sicura con il volto di ${S.da.code}`;
+    const bp = $("simPossibili");
+    bp.hidden = !possibili;
+    bp.textContent = S.conPossibili ? `Nascondi le ${possibili} possibili` : `Mostra anche ${possibili} possibil${possibili === 1 ? "e" : "i"}`;
+    const mancano = Math.max(0, (S.totale||0) - (S.fatte||0));
+    $("simNota").innerHTML = mancano
+      ? `Volti ancora da preparare in ${mancano} foto della giornata: riprova tra poco per vederle tutte.`
+      : S.conPossibili && possibili ? `<span class="simdub"></span> = possibile, da controllare (stessa cuffia, volto meno sicuro)` : "";
+    const box = $("simVolti");
+    box.innerHTML = S.volti.length > 1
+      ? "Volto: " + S.volti.map(v => `<img data-i="${v.i}" class="${v.i === S.scelto ? "on" : ""}" title="Cerca questo volto" src="/volti/ritaglio?percorso=${encodeURIComponent(S.ap)}&i=${v.i}" alt="">`).join("")
+      : "";
+    box.querySelectorAll("img").forEach(im => im.onclick = ()=> trovaSimili(S.da, Number(im.dataset.i)));
+  }
+  renderTabs(); layoutGrid(); updateThumbCloud();
+}
+function esciSimili(){ if(!state.simili) return; state.simili = null; ridisegnaSimili(); }
+$("simPossibili").onclick = ()=>{ if(!state.simili) return; state.simili.conPossibili = !state.simili.conPossibili; ridisegnaSimili(); };
+$("simEsci").onclick = esciSimili;
+$("lbSimili").onclick = ()=>{ $("lbMenu").hidden = true; const p = fotoAperta(); if(p) trovaSimili(p, null); };
 $("lbStage").onclick=e=>{ if(rit.on || tag.on) return; if(e.target.id==="lbStage" || e.target.id==="lbCanvas") closeLightbox(); };
 // se il monitor cliente sta mostrando una foto, lo faccio scorrere insieme al visualizzatore
 function monitorFollow(){
