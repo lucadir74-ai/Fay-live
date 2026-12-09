@@ -34,6 +34,13 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 9 dic 2026 – programma n.1 (2026120901) – foto rifiutate dal cloud: «il rullo non c'è» – da provare
+
+- **Christmas world, 9 dic: la foto C-011 (e in tutto 69 righe in coda) restava ferma con l'avviso «rifiutata dal cloud (409) … Key is not present in table rulli».** Il PC centrale ricordava di aver già mandato quel rullo al cloud, ma lassù il rullo non c'era più (giornata o rullo cancellati dal sito, o cloud ripulito). Il PC quindi non lo rimandava, e il cloud rifiutava le sue foto per sempre. Sul lavoro in sede non cambia niente (foto, stampe e postazioni vanno via cavo); manca solo il report sul cloud.
+- Ora, quando il cloud risponde così, il PC toglie il segno «già mandato» a quel rullo, lo rimette in coda e al giro dopo lo rimanda; poi le sue foto passano da sole. Se manca anche la giornata, rimanda prima la giornata (solo se è nata su questo PC). Nel registro compare una riga «↻ Rullo …: sul cloud non c'era più, lo rimando».
+- Questa versione del programma porta con sé anche il prototipo «Trova simili» per volto del 7 dic, che resta spento (parte solo se lo si accende apposta).
+- Da provare: riavviare il PC centrale (si aggiorna da solo con internet); nel registro deve comparire «↻ Rullo …» e, entro un paio di minuti, «da inviare» nello stato deve scendere verso 0 senza più l'avviso della C-011.
+
 ### 8 dic 2026 – programma n.1 (2026120801) – inserendo la scheda SD non si apre più la finestra sopra lo slideshow – da provare
 
 - **Al Christmas, inserendo una nuova scheda SD, si apriva la finestra con la cartella della scheda, ma sul monitor dello slideshow (davanti ai clienti) e non sul PC.** È la finestra automatica di Windows (AutoPlay), non di Fay Live; le foto si prendono già con «Importa cartella», quindi non serve. Ora a ogni avvio di Fay Live (centrale e postazione) si spegne AutoPlay per l'utente di Windows: è la stessa cosa di Impostazioni > Dispositivi > AutoPlay > Disattivato. Niente permesso da amministratore, vale subito e resta spento anche a Fay Live chiuso. Per riaccenderlo: Impostazioni > Bluetooth e dispositivi > AutoPlay.

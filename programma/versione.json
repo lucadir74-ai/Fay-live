@@ -1,9 +1,9 @@
 {
-    "versione":  2026120801,
-    "data":  "8 dic 2026 n.1",
-    "note":  "Inserendo la scheda SD non si apre piu' la finestra della cartella (sopra lo slideshow)",
+    "versione":  2026120901,
+    "data":  "9 dic 2026 n.1",
+    "note":  "Foto rifiutate dal cloud perche' il loro rullo lassu' non c'e' piu': ora il rullo si rimanda da solo",
     "file":  {
-                 "server.mjs":  "de55a5aff44520319ffe75edfda8ccd6c1df8eef7ebb5b8e1612efe6e8f30cbc",
+                 "server.mjs":  "ad2a6a400400e32d9936a7c0e5e499a465812b0ca45cd6f545bd6d65aeb35ff8",
                  "rete.ps1":  "cbd5e7b58eeb33db1a2aa64b9afb0d9d51a7c0366ac2ff1c47e15d8e3ccdc2b1",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "12a1b99ca7a1d6f077e6d1c78c1ec4379d1f721320226813c9280c598e70da3b",

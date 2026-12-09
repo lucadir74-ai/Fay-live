@@ -1228,7 +1228,27 @@ async function inviaRullo(riga) {
     return "conflitto";
   }
   const w = await cloudJson("POST", "/rest/v1/rulli?on_conflict=id", [rigaPerCloud("rulli", riga)], { Prefer: "resolution=merge-duplicates,return=minimal" });
+  // la giornata non c'è più sul cloud: la si rimanda (se è di questo PC) prima del rullo
+  if (!w.ok && w.dati && String(w.dati.code) === "23503") rimandaGiornata(riga.servizio_id);
   return w.ok;
+}
+const giaRimandati = new Set();
+function rimandaGiornata(idServizio) {
+  const k = String(idServizio);
+  if (qMappa.get("servizi", k)) return;              // giornata del cloud a cui ci si era agganciati: non la si ricrea da qui
+  if (!tab("servizi").get(k)) return;
+  qTogliInviato.run("servizi", k); stSegna.run("servizi", k, "up");
+  if (!giaRimandati.has("servizi|" + k)) { giaRimandati.add("servizi|" + k); console.log(`  ↻ giornata ${k}: sul cloud non c'è più, la rimando`); }
+}
+function rimandaRullo(idRullo) {
+  const k = String(idRullo), r = tab("rulli").get(k);
+  if (!r) return;
+  qTogliInviato.run("rulli", k); stSegna.run("rulli", k, "up");
+  if (!giaRimandati.has("rulli|" + k)) {
+    giaRimandati.add("rulli|" + k);
+    const msg = `↻ Rullo ${r.lettera}: sul cloud non c'era più, lo rimando insieme alle sue foto`;
+    console.log("  " + msg);
+  }
 }
 
 // toglie dal cloud tutti i file sotto una cartella (es. le anteprime di una giornata)
@@ -1322,6 +1342,15 @@ async function specchio() {
           const r1 = await cloudJson("POST", `/rest/v1/${t}?on_conflict=id`, [x.corpo], { Prefer: pref });
           if (r1.ok) { qSegnaInviato.run(t, x.v.chiave); qFatto.run(t, x.v.chiave, x.v.ver); buone++; continue; }
           if (!r1.stato || r1.stato >= 500 || r1.stato === 401) { problemaCloud = true; break; }
+          /* (9 dic) RULLO SPARITO DAL CLOUD: questo PC lo crede già mandato, ma lassù non c'è più
+             (giornata o rullo cancellati dal sito, o cloud ripulito). Prima la foto restava
+             rifiutata per sempre (Christmas world, 9 dic: C-011 e altre 68 in coda). Ora si
+             toglie il segno "mandato" al rullo (e alla sua giornata) e lo si rimette in coda:
+             al giro dopo risale e le sue foto passano. */
+          if (t === "foto" && r1.dati && String(r1.dati.code) === "23503" && /rullo/.test(String(r1.dati.message || ""))) {
+            rimandaRullo(x.corpo.rullo_id);
+            continue;
+          }
           rifiutate.set(t + "|" + x.v.chiave, x.v.ver);
           const msg = `⚠ ${t} ${x.corpo.codice || x.corpo.azione || x.v.chiave}: rifiutata dal cloud (${r1.stato}) ${spiegaErrore(r1)}`;
           if (statoCloud.avvisi.length < 50) statoCloud.avvisi.push(msg);
