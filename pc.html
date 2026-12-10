@@ -964,8 +964,19 @@
     <button id="statsPdf" title="Crea un PDF di questa sede e di questa giornata (funziona anche senza internet): finisce nella cartella Download, da inviare quando torna la linea">Salva PDF da inviare</button>
     <button id="statsWa" title="Manda il PDF del report con WhatsApp. Se il PC non riesce a passare il file a WhatsApp, apre WhatsApp con il riepilogo scritto">Invia con WhatsApp</button>
     <button id="statsCsv">Salva come CSV</button>
+    <button id="statsQr" title="Mostra un QR con i totali della giornata: lo stampatore lo inquadra dal telefono in Frame Turni (schermata Incassi del turno)">📱 QR per Frame Turni</button>
     <button id="statsClose" class="primary">Chiudi</button>
   </div>
+</dialog>
+
+<dialog id="statsQrDlg" style="max-width:520px;text-align:center">
+  <h3 style="margin-bottom:4px">QR per Frame Turni</h3>
+  <div id="statsQrWhen" style="color:var(--muted);font-size:12.5px;margin-bottom:12px"></div>
+  <div id="statsQrBox" style="display:flex;justify-content:center"></div>
+  <div id="statsQrNum" style="font-size:13px;margin-top:10px;line-height:1.7"></div>
+  <p style="color:var(--muted);font-size:12.5px;margin:8px 0 0">Dal telefono: Frame Turni → I miei turni → Incassi del turno → «📷 Leggi QR di Fay Live».<br>
+    Se correggi omaggi, scarti o file dopo averlo letto, chiudi e riapri questo QR e fallo rileggere.</p>
+  <div style="display:flex;justify-content:flex-end;margin-top:14px"><button id="statsQrClose" class="primary">Chiudi</button></div>
 </dialog>
 
 <dialog id="exportDirDlg" style="max-width:480px">
@@ -9040,6 +9051,41 @@ function segnaRigheTroppe(righe){
 }
 $("btnStats").onclick = ()=>{ $("toolsMenu").hidden=true; toast("Preparo il report…"); apriStats(); };
 $("statsClose").onclick = ()=> $("statsDlg").close();
+/* QR PER FRAME TURNI (10 dic). I totali della giornata, gli stessi della riga TOTALE del
+   report, in un testo corto dentro un QR: lo stampatore lo legge col telefono nella
+   schermata Incassi di Frame Turni e là si confrontano con i contatori delle stampanti e
+   con contanti + POS. Niente internet: i numeri passano dallo schermo al telefono.
+   Formato: FAYLIVE1;d=AAAA-MM-GG;st=..;om=..;sc=..;fi=..;ve=..;pr=..;t=AAAA-MM-GGTHH:MM;s=<sede>
+   (s per ultimo, con i ";" del nome cambiati in ","). Se cambia, va cambiato anche in
+   frame-turni: calendario.html (leggiTestoFay) e sql-incassi-fay.sql. */
+function testoQrFrameTurni(){
+  const righe = datiReport(), L = Object.keys(righe);
+  const altri = fogliDaAltriGiorni();
+  const som = c => L.reduce((s,k)=> s + (righe[k][c]||0), 0);
+  const n = {
+    st: L.reduce((s,k)=> s + stampeGiornata(righe[k]), 0) + altri,
+    om: som("omaggi"), sc: som("scarti"), fi: som("file"),
+    ve: L.reduce((s,k)=> s + venduteRullo(righe[k]), 0) + altri
+  };
+  const k = contiSede(null, true);
+  const d = new Date(), p2 = x => String(x).padStart(2, "0");
+  const t = d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+"T"+p2(d.getHours())+":"+p2(d.getMinutes());
+  const testo = "FAYLIVE1;d=" + cloud.servizio.data_servizio + ";st=" + n.st + ";om=" + n.om + ";sc=" + n.sc +
+    ";fi=" + n.fi + ";ve=" + n.ve + ";pr=" + k.prezzo + ";t=" + t + ";s=" + String(cloud.sede ? cloud.sede.nome : "").replace(/;/g, ",").slice(0, 80);
+  return {testo, n, prezzo: k.prezzo};
+}
+$("statsQr").onclick = ()=>{
+  if(!cloud.servizio){ toast("Apri prima una giornata"); return; }
+  const q = testoQrFrameTurni();
+  const c = makeQR(q.testo, 7);
+  if(!c){ toast("QR non disponibile: manca la libreria (serve internet all'avvio)"); return; }
+  c.style.cssText = "width:min(360px,70vw);height:auto;image-rendering:pixelated;border-radius:8px";
+  $("statsQrBox").innerHTML = ""; $("statsQrBox").appendChild(c);
+  $("statsQrWhen").textContent = (cloud.sede ? cloud.sede.nome : "—") + " — " + cloud.servizio.data_servizio;
+  $("statsQrNum").innerHTML = `Stampe <b>${q.n.st}</b> · omaggi <b>${q.n.om}</b> · scarti <b>${q.n.sc}</b> · file <b>${q.n.fi}</b> · vendute <b>${q.n.ve}</b> · prezzo ${euro(q.prezzo)}`;
+  $("statsQrDlg").showModal();
+};
+$("statsQrClose").onclick = ()=> $("statsQrDlg").close();
 $("statsCsv").onclick = ()=>{
   const righe = datiReport();
   const L = Object.keys(righe).sort();
@@ -9883,7 +9929,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "8 dic 2026 (1)";
+const VERSIONE = "10 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

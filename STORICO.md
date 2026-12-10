@@ -34,6 +34,13 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 10 dic 2026 – pagina 10 dic (1) – QR del Report giornata per Frame Turni – da provare
+
+- Nel **Report giornata** c'è il tasto nuovo **«📱 QR per Frame Turni»**: apre un QR grande con i totali della giornata (stampe, omaggi, scarti, file, vendute e prezzo), gli stessi della riga TOTALE.
+- Lo stampatore lo inquadra dal telefono in Frame Turni (I miei turni → Incassi del turno → «📷 Leggi QR di Fay Live»): là i numeri si confrontano con i contatori delle stampanti e con contanti + POS. Non serve internet: i numeri passano dallo schermo al telefono.
+- Se dopo la lettura si correggono omaggi, scarti o file, basta riaprire il QR e farlo rileggere.
+- Da provare: aprire il Report giornata, toccare il tasto, controllare che il QR compaia e che i numeri sotto siano quelli della riga TOTALE.
+
 ### 9 dic 2026 – programma n.1 (2026120901) – foto rifiutate dal cloud: «il rullo non c'è» – da provare
 
 - **Christmas world, 9 dic: la foto C-011 (e in tutto 69 righe in coda) restava ferma con l'avviso «rifiutata dal cloud (409) … Key is not present in table rulli».** Il PC centrale ricordava di aver già mandato quel rullo al cloud, ma lassù il rullo non c'era più (giornata o rullo cancellati dal sito, o cloud ripulito). Il PC quindi non lo rimandava, e il cloud rifiutava le sue foto per sempre. Sul lavoro in sede non cambia niente (foto, stampe e postazioni vanno via cavo); manca solo il report sul cloud.
