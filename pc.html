@@ -964,13 +964,13 @@
     <button id="statsPdf" title="Crea un PDF di questa sede e di questa giornata (funziona anche senza internet): finisce nella cartella Download, da inviare quando torna la linea">Salva PDF da inviare</button>
     <button id="statsWa" title="Manda il PDF del report con WhatsApp. Se il PC non riesce a passare il file a WhatsApp, apre WhatsApp con il riepilogo scritto">Invia con WhatsApp</button>
     <button id="statsCsv">Salva come CSV</button>
-    <button id="statsQr" title="Mostra un QR con i totali della giornata: lo stampatore lo inquadra dal telefono in Frame Turni (schermata Incassi del turno)">📱 QR per Frame Turni</button>
+    <button id="statsQr" title="Mostra un QR con i totali della giornata: lo stampatore lo inquadra dal telefono in Frame Turni (schermata Incassi del turno)">📱 QR per scheda incassi</button>
     <button id="statsClose" class="primary">Chiudi</button>
   </div>
 </dialog>
 
 <dialog id="statsQrDlg" style="max-width:520px;text-align:center">
-  <h3 style="margin-bottom:4px">QR per Frame Turni</h3>
+  <h3 style="margin-bottom:4px">QR per scheda incassi</h3>
   <div id="statsQrWhen" style="color:var(--muted);font-size:12.5px;margin-bottom:12px"></div>
   <div id="statsQrBox" style="display:flex;justify-content:center"></div>
   <div id="statsQrNum" style="font-size:13px;margin-top:10px;line-height:1.7"></div>
@@ -9929,7 +9929,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "10 dic 2026 (1)";
+const VERSIONE = "10 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

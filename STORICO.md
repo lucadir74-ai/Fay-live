@@ -36,9 +36,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ### 10 dic 2026 – pagina 10 dic (1) – QR del Report giornata per Frame Turni – da provare
 
-- Nel **Report giornata** c'è il tasto nuovo **«📱 QR per Frame Turni»**: apre un QR grande con i totali della giornata (stampe, omaggi, scarti, file, vendute e prezzo), gli stessi della riga TOTALE.
+- Nel **Report giornata** c'è il tasto nuovo **«📱 QR per scheda incassi»**: apre un QR grande con i totali della giornata (stampe, omaggi, scarti, file, vendute e prezzo), gli stessi della riga TOTALE.
 - Lo stampatore lo inquadra dal telefono in Frame Turni (I miei turni → Incassi del turno → «📷 Leggi QR di Fay Live»): là i numeri si confrontano con i contatori delle stampanti e con contanti + POS. Non serve internet: i numeri passano dallo schermo al telefono.
 - Se dopo la lettura si correggono omaggi, scarti o file, basta riaprire il QR e farlo rileggere.
+- Pagina 10 dic (2): il tasto si chiama **«📱 QR per scheda incassi»** (prima «QR per Frame Turni»).
 - Da provare: aprire il Report giornata, toccare il tasto, controllare che il QR compaia e che i numeri sotto siano quelli della riga TOTALE.
 
 ### 9 dic 2026 – programma n.1 (2026120901) – foto rifiutate dal cloud: «il rullo non c'è» – da provare
