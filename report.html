@@ -65,6 +65,16 @@
   .avviso{color:var(--muted); text-align:center; padding:30px 16px; font-size:14px}
   .avviso.brutto{color:var(--danger)}
   footer{color:var(--muted); font-size:11px; text-align:center; padding:6px 16px 0}
+  /* INCASSI TOTALI (10 dic): tabella giorno per giorno, scorre di lato se il telefono è stretto */
+  .barra label{color:var(--muted); font-size:12px; align-self:center}
+  .tabInc{overflow-x:auto; background:var(--surface); border:1px solid var(--line); border-radius:13px; margin-bottom:14px}
+  .tabInc table{width:100%; border-collapse:collapse; font-size:12.5px; white-space:nowrap}
+  .tabInc th, .tabInc td{padding:7px 5px; text-align:right; border-bottom:1px solid var(--line)}
+  .tabInc th{color:var(--muted); font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.4px}
+  .tabInc th:first-child, .tabInc td:first-child{text-align:left}
+  .tabInc tr.totale td{font-weight:700; border-bottom:none; background:var(--surface2)}
+  .tabInc td.eu{color:var(--ok)}
+  @media (max-width:420px){ .tabInc table{font-size:12px} .tabInc th, .tabInc td{padding:7px 3px} .tabInc th:first-child, .tabInc td:first-child{padding-left:8px} .tabInc th:last-child, .tabInc td:last-child{padding-right:8px} .tabInc th{letter-spacing:0; font-size:9.5px} }
 </style>
 </head>
 <body>
@@ -79,6 +89,11 @@
     <select id="selGiornata"><option>Carico…</option></select>
     <button id="btnRicarica" title="Ricarica">↻</button>
     <button id="btnPdf" title="Salva un PDF di quello che si vede (una pagina per sede)">PDF</button>
+    <button id="btnIncassi" title="Incassi totali: tutte le giornate sommate">€ Totali</button>
+  </div>
+  <div class="barra" id="barraPeriodo" hidden>
+    <label for="selDal">dal</label><select id="selDal"></select>
+    <label for="selAl">al</label><select id="selAl"></select>
   </div>
 </header>
 
@@ -108,7 +123,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "6 dic 2026";
+const VERSIONE = "10 dic 2026";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -257,14 +272,19 @@ async function avvia(){
       $("barraSede").hidden = false;
       $("selSede").onchange = ()=>{
         localStorage.setItem("reportSede", $("selSede").value);
-        scegliSede($("selSede").value);
+        if(vista === "incassi") apriIncassi(); else scegliSede($("selSede").value);
       };
       await scegliSede($("selSede").value);
     } else {
       await apriSede(sedi[0]);
     }
-    $("btnRicarica").onclick = ()=>$("selGiornata").onchange && $("selGiornata").onchange();
-    $("btnPdf").onclick = salvaPdf;
+    $("btnRicarica").onclick = ()=>{
+      if(vista === "incassi") return apriIncassi(true);
+      $("selGiornata").onchange && $("selGiornata").onchange();
+    };
+    $("btnPdf").onclick = ()=> vista === "incassi" ? salvaPdfIncassi() : salvaPdf();
+    $("btnIncassi").onclick = ()=> cambiaVista(vista === "incassi" ? "giornate" : "incassi");
+    $("selDal").onchange = $("selAl").onchange = disegnaIncassi;
   }catch(err){
     console.error(err);
     avviso("Errore nel collegamento: "+(err.message||err), true);
@@ -333,8 +353,9 @@ async function caricaData(giorno){
       const righe = await datiGiornata(sv);
       return {sede: nomeDi(sv.sede_id), sv, righe, conti: await contiDi(sv.sede_id, sv, righe)};
     }));
+    if(vista !== "giornate") return;       // nel frattempo si è passati agli incassi totali
     blocchi.sort((a,b)=>a.sede.localeCompare(b.sede));
-    mostrati = blocchi.map(b=>({sede:b.sede, data:giorno, righe:b.righe, conti:b.conti}));
+    mostrati =blocchi.map(b=>({sede:b.sede, data:giorno, righe:b.righe, conti:b.conti}));
 
     $("corpo").innerHTML = blocchi.map(b=>`
       <section class="sede">
@@ -421,7 +442,8 @@ async function carica(sid){
   try{
     const righe = await datiGiornata(sv);
     const conti = await contiDi(sede ? sede.id : null, sv, righe);
-    mostrati = [{sede: sede ? sede.nome : "", data: sv.data_servizio, righe, conti}];
+    if(vista !== "giornate") return;       // nel frattempo si è passati agli incassi totali
+    mostrati =[{sede: sede ? sede.nome : "", data: sv.data_servizio, righe, conti}];
     if(!righe.length){ avviso("Nessun rullo in questa giornata."); $("piede").textContent=""; return; }
     $("corpo").innerHTML = riquadroTotali(righe) + riquadroConti(conti) + carteRulli(righe);
     scriviPiede();
@@ -472,6 +494,252 @@ function scriviPiede(){
   $("piede").textContent = "aggiornato alle " +
     new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"}) +
     " · vendute = stampe − omaggi − scarti + file · versione " + VERSIONE;
+}
+
+/* =====================================================================
+   INCASSI TOTALI (10 dic 2026)
+   Tutte le giornate di una sede sommate, con «dal / al». Niente rulli: per ogni giorno
+   stampe fatte, omaggi, scarti, vendute, incasso e quota Frame in euro.
+   I numeri di ogni giorno vengono da datiGiornata(), la stessa del report giornata, quindi
+   sono identici a quelli che si vedono giorno per giorno (ristampe di altri giorni tolte,
+   foto di altri giorni stampate oggi sommate a oggi). Euro solo per le sedi con i conti
+   accesi nelle Impostazioni (calcolaConti, prezzi di adesso).
+   I totali in euro sono calcolati sui TOTALI (vendute × prezzo, IVA sull'imponibile totale),
+   come su una fattura: possono differire di un centesimo dalla somma della colonna.
+   ===================================================================== */
+let vista = "giornate";
+const giornateLette = {};        // servizio id -> righe di datiGiornata (si rilegge con ↻)
+let incassiServizi = [];         // servizi delle sedi mostrate, dal più vecchio
+let incassiGiro = 0;             // per buttare via un caricamento superato da uno nuovo
+let mostratiIncassi = [];        // quello che è sullo schermo, per il PDF
+
+function sedeScelta(){ return sedi.length > 1 ? $("selSede").value : String(sedi[0].id); }
+function dataCorta(g){
+  const d = new Date(g+"T12:00:00");
+  // sul telefono stretto senza il giorno della settimana, così la tabella sta tutta nello schermo
+  const stretto = window.matchMedia && matchMedia("(max-width:420px)").matches;
+  return isNaN(d) ? g : d.toLocaleDateString("it-IT", stretto ? {day:"numeric", month:"numeric"} : {weekday:"short", day:"numeric", month:"numeric"});
+}
+
+function cambiaVista(v){
+  vista = v;
+  const inc = v === "incassi";
+  $("btnIncassi").textContent = inc ? "← Giorni" : "€ Totali";
+  $("selGiornata").hidden = inc;
+  $("barraPeriodo").hidden = !inc;
+  if(inc) apriIncassi();
+  else { $("hSub").textContent = "sola lettura"; scegliSede(sedeScelta()); }
+}
+
+async function aGruppi(lista, quanti, fn){
+  let i = 0;
+  await Promise.all(Array.from({length: Math.min(quanti, lista.length)}, async ()=>{
+    while(i < lista.length){ const x = lista[i++]; await fn(x); }
+  }));
+}
+
+async function apriIncassi(ricarica){
+  const giro = ++incassiGiro;
+  if(ricarica) Object.keys(giornateLette).forEach(k=>delete giornateLette[k]);
+  const v = sedeScelta();
+  $("hSede").textContent = v === TUTTE ? "tutte le sedi" : pulito((sedi.find(x=>String(x.id)===v)||{}).nome);
+  $("hSub").textContent = "sola lettura · incassi totali";
+  avviso("Carico…");
+  try{
+    let q = sb.from("servizi").select("id,sede_id,data_servizio");
+    if(v !== TUTTE) q = q.eq("sede_id", v);
+    const {data, error} = await q.order("data_servizio",{ascending:true}).limit(2000);
+    if(error) throw error;
+    if(giro !== incassiGiro) return;
+    incassiServizi = data || [];
+    if(!incassiServizi.length){ mostratiIncassi = []; avviso("Nessuna giornata registrata."); $("piede").textContent = ""; return; }
+
+    // giornate da leggere (quelle già lette restano, finché non si preme ↻)
+    const daLeggere = incassiServizi.filter(sv=>!(sv.id in giornateLette));
+    let fatte = 0;
+    await aGruppi(daLeggere, 4, async sv=>{
+      const righe = await datiGiornata(sv);
+      if(giro !== incassiGiro) return;
+      giornateLette[sv.id] = righe;
+      fatte++;
+      avviso(`Carico le giornate… ${fatte} di ${daLeggere.length}`);
+    });
+    if(giro !== incassiGiro) return;
+    await Promise.all([...new Set(incassiServizi.map(sv=>sv.sede_id))].map(id=>contiSedeDi(id)));
+    if(giro !== incassiGiro || vista !== "incassi") return;
+
+    // tendine «dal / al»: le date di tutte le giornate; si tiene la scelta se c'è ancora
+    const date = [...new Set(incassiServizi.map(sv=>sv.data_servizio))];
+    const dal = $("selDal").value, al = $("selAl").value;
+    const opz = date.map(d=>`<option value="${d}">${dataCorta(d)}</option>`).join("");
+    $("selDal").innerHTML = opz; $("selAl").innerHTML = opz;
+    $("selDal").value = date.includes(dal) ? dal : date[0];
+    $("selAl").value  = date.includes(al)  ? al  : date[date.length-1];
+    disegnaIncassi();
+  }catch(err){
+    console.error(err);
+    if(giro === incassiGiro) avviso("Errore nel caricare gli incassi: "+(err.message||err), true);
+  }
+}
+
+/* un giorno: le righe del report giornata ridotte a numeri, come le conta calcolaConti */
+function riassuntoGiorno(sv, righe, k){
+  const base = righe.map(r=>({stampe: stampeGiornata(r), omaggi: r.omaggi||0, scarti: r.scarti||0}));
+  const somma = c => base.reduce((a,r)=>a+r[c], 0);
+  return { data: sv.data_servizio, base,
+           stampe: somma("stampe"), omaggi: somma("omaggi"), scarti: somma("scarti"),
+           vendute: base.reduce((a,r)=>a+Math.max(0, r.stampe - r.omaggi - r.scarti), 0),
+           file: righe.reduce((a,r)=>a+(r.file||0), 0),
+           conti: k ? calcolaConti(base, k, null) : null };
+}
+
+function disegnaIncassi(){
+  if(vista !== "incassi") return;
+  let dal = $("selDal").value, al = $("selAl").value;
+  if(dal > al){ const t = dal; dal = al; al = t; }       // scelte al contrario: si capisce lo stesso
+  const nomeDi = id => { const s = sedi.find(x=>String(x.id)===String(id)); return s ? s.nome : "?"; };
+  const perSede = {};
+  incassiServizi.forEach(sv=>{
+    if(sv.data_servizio < dal || sv.data_servizio > al) return;
+    const righe = giornateLette[sv.id];
+    if(!righe || !righe.length) return;                 // giornata senza rulli: non conta
+    (perSede[sv.sede_id] = perSede[sv.sede_id] || []).push(sv);
+  });
+  mostratiIncassi = Object.keys(perSede).map(id=>{
+    const k = contiDelleSedi[id] || null;
+    const giorni = perSede[id].map(sv=>riassuntoGiorno(sv, giornateLette[sv.id], k));
+    const tot = c => giorni.reduce((a,g)=>a+g[c], 0);
+    return { sede: nomeDi(id), k, giorni, dal, al,
+             tot: {stampe: tot("stampe"), omaggi: tot("omaggi"), scarti: tot("scarti"), vendute: tot("vendute"), file: tot("file")},
+             contiTot: k ? calcolaConti(giorni.flatMap(g=>g.base), k, null) : null };
+  }).sort((a,b)=>a.sede.localeCompare(b.sede));
+
+  if(!mostratiIncassi.length){ avviso("Nessuna giornata con rulli in questo periodo."); $("piede").textContent = ""; return; }
+  $("corpo").innerHTML = mostratiIncassi.map(riquadroIncassi).join("");
+  $("piede").textContent = "aggiornato alle " +
+    new Date().toLocaleTimeString("it-IT",{hour:"2-digit",minute:"2-digit"}) +
+    " · vendute = stampe − omaggi − scarti · euro con i prezzi di adesso · versione " + VERSIONE;
+}
+
+const cifra = v => (v==null || !isFinite(v)) ? "—" : v.toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2});
+function riquadroIncassi(b){
+  const c = b.contiTot, T = b.tot;
+  const riga = (a, v, forte) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:2px 0">
+      <span style="color:var(--muted)">${a}</span><span style="${forte?"font-weight:700":""}">${v}</span></div>`;
+  const periodo = b.giorni.length === 1 ? dataLunga(b.giorni[0].data)
+    : `dal ${dataLunga(b.giorni[0].data)} al ${dataLunga(b.giorni[b.giorni.length-1].data)}`;
+  const conEuro = !!c;
+  return `<section class="sede">
+    <h2>${pulito(b.sede)} <span>${b.giorni.length} ${b.giorni.length===1?"giornata":"giornate"}</span></h2>
+    <div class="sub" style="margin:-4px 0 10px">${periodo}</div>
+    <div class="tot">
+      <div class="etichetta">${conEuro ? "Incasso totale" : "Vendute"}</div>
+      <div class="grande">${conEuro ? euro(c.incasso) : T.vendute}</div>
+      <div class="griglia">
+        <div><b>${T.stampe}</b><span>stampe fatte</span></div>
+        <div><b>${T.omaggi}</b><span>omaggi</span></div>
+        <div><b>${T.scarti}</b><span>scarti</span></div>
+        <div><b>${T.vendute}</b><span>vendute</span></div>
+        ${conEuro ? `<div><b>${euro(c.incasso)}</b><span>incasso</span></div>
+                     <div><b>${euro(c.frameTot)}</b><span>alla Frame</span></div>` : ""}
+      </div>
+      ${T.file ? `<div class="sub" style="margin-top:8px">In più ${T.file} file venduti (non sono nell'incasso delle stampe).</div>` : ""}
+    </div>
+    ${conEuro ? `<div class="tot">
+      <div class="etichetta">Quota Frame del periodo</div>
+      ${riga(`${c.vendute} stampe vendute × ${euro(c.frame)}`, euro(c.frameVendute))}
+      ${riga(`${c.omaggi} omaggi × ${euro(c.omaggio)}`, euro(c.frameOmaggi))}
+      ${riga("Imponibile", euro(c.frameImp))}
+      ${riga(`IVA ${c.iva} %`, euro(c.frameIva))}
+      ${riga("Totale alla Frame", euro(c.frameTot), true)}
+    </div>` : `<p class="sub" style="margin:0 0 12px">Per questa sede incasso e quota Frame non sono accesi nelle Impostazioni: qui solo i numeri.</p>`}
+    <div class="tabInc"><table>
+      <tr><th>Giorno</th><th>Stampe</th><th>Omaggi</th><th>Scarti</th><th>Vendute</th>${conEuro ? "<th>Incasso €</th><th>Frame €</th>" : ""}</tr>
+      ${b.giorni.map(g=>`<tr><td>${dataCorta(g.data)}</td><td>${g.stampe}</td><td>${g.omaggi}</td><td>${g.scarti}</td><td>${g.vendute}</td>
+        ${conEuro ? `<td class="eu">${cifra(g.conti.incasso)}</td><td>${cifra(g.conti.frameTot)}</td>` : ""}</tr>`).join("")}
+      <tr class="totale"><td>Totale</td><td>${T.stampe}</td><td>${T.omaggi}</td><td>${T.scarti}</td><td>${T.vendute}</td>
+        ${conEuro ? `<td class="eu">${cifra(c.incasso)}</td><td>${cifra(c.frameTot)}</td>` : ""}</tr>
+    </table></div>
+    ${conEuro ? `<div class="sub">Frame = quota con IVA ${c.iva} %. Il totale è calcolato sui totali: può differire di un centesimo dalla somma dei giorni.</div>` : ""}
+  </section>`;
+}
+
+function salvaPdfIncassi(){
+  if(!mostratiIncassi.length){ alert("Non c'è niente da salvare."); return; }
+  const pdf = creaPdf();
+  const M = 40, DX = pdf.W - M, FONDO = pdf.H - 56;
+  const fatto = new Date().toLocaleString("it-IT", {day:"numeric", month:"long", year:"numeric", hour:"2-digit", minute:"2-digit"});
+  const eu = v => (v==null) ? "—" : Number(v).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2}) + " €";
+  let y = 0;
+  const pagina = ()=>{
+    pdf.nuovaPagina();
+    pdf.testo(M, 30, "Fay Live — Incassi totali", 8, false, 0.45);
+    pdf.destra(DX, 30, "creato il " + fatto, 8, false, 0.45);
+    pdf.linea(M, 36, DX, 36, 0.4, 0.75);
+    y = 62;
+  };
+  mostratiIncassi.forEach(b=>{
+    const c = b.contiTot, T = b.tot;
+    const COL = [{t:"Giorno", x:M, l:true}, {t:"Stampe", x:190}, {t:"Omaggi", x:245}, {t:"Scarti", x:300}, {t:"Vendute", x:360}]
+      .concat(c ? [{t:"Incasso", x:445}, {t:"Frame (IVA incl.)", x:DX}] : []);
+    const testa = ()=>{
+      pdf.riquadro(M-4, y-12, DX-M+8, 18, 0.9);
+      COL.forEach(k=> k.l ? pdf.testo(k.x, y, k.t, 8.5, true) : pdf.destra(k.x, y, k.t, 8.5, true));
+      y += 18;
+    };
+    const riga = (v, forte)=>{
+      if(y > FONDO){ pagina(); testa(); }
+      COL.forEach((k,i)=> k.l ? pdf.testo(k.x, y, String(v[i]), 9.5, forte) : pdf.destra(k.x, y, String(v[i]), 9.5, forte));
+      pdf.linea(M-4, y+5, DX+4, y+5, 0.3, 0.8);
+      y += 17;
+    };
+    pagina();
+    pdf.testo(M, y, b.sede || "—", 20, true); y += 18;
+    const g0 = b.giorni[0].data, g1 = b.giorni[b.giorni.length-1].data;
+    pdf.testo(M, y, (g0 === g1 ? dataLunga(g0, true) : "dal " + dataLunga(g0, true) + " al " + dataLunga(g1, true)) +
+                    " · " + b.giorni.length + (b.giorni.length===1 ? " giornata" : " giornate"), 11, false, 0.35); y += 22;
+
+    pdf.riquadro(M-4, y, DX-M+8, 62, 0.94);
+    pdf.testo(M+8, y+18, c ? "INCASSO TOTALE" : "VENDUTE", 8.5, true, 0.4);
+    pdf.testo(M+8, y+48, c ? eu(c.incasso) : String(T.vendute), 24, true);
+    [["stampe fatte",T.stampe],["omaggi",T.omaggi],["scarti",T.scarti],["vendute",T.vendute]].forEach((vv,i)=>{
+      const x = 220 + (i%2)*150, yy = y + 24 + Math.floor(i/2)*24;
+      pdf.testo(x, yy, String(vv[1]), 13, true);
+      pdf.testo(x + pdf.larghezza(String(vv[1]),13,true) + 5, yy, vv[0], 9, false, 0.4);
+    });
+    y += 82;
+
+    if(c){
+      pdf.riquadro(M-4, y, DX-M+8, 104, 0.96);
+      pdf.testo(M+8, y+16, "QUOTA FRAME DEL PERIODO", 8.5, true, 0.4);
+      let yy = y + 34;
+      const voce = (a, v, forte)=>{ pdf.testo(M+8, yy, a, 9, forte, forte ? 0 : 0.3); pdf.destra(M+300, yy, v, forte ? 10.5 : 9.5, forte); yy += 14; };
+      voce(c.vendute + " stampe vendute × " + eu(c.frame), eu(c.frameVendute));
+      voce(c.omaggi + " omaggi × " + eu(c.omaggio), eu(c.frameOmaggi));
+      voce("Imponibile", eu(c.frameImp));
+      voce("IVA " + String(c.iva).replace(".", ",") + " %", eu(c.frameIva));
+      voce("Totale alla Frame", eu(c.frameTot), true);
+      y += 120;
+    }
+
+    testa();
+    b.giorni.forEach(g=> riga([dataLunga(g.data), g.stampe, g.omaggi, g.scarti, g.vendute]
+                               .concat(c ? [eu(g.conti.incasso), eu(g.conti.frameTot)] : [])));
+    y += 2;
+    riga(["TOTALE", T.stampe, T.omaggi, T.scarti, T.vendute].concat(c ? [eu(c.incasso), eu(c.frameTot)] : []), true);
+
+    y += 14;
+    if(y > FONDO) pagina();
+    pdf.testo(M, y, "Vendute = stampe fatte − omaggi − scarti. Stampe = quelle uscite in quel giorno (anche su foto di altri giorni).", 8.5, false, 0.45); y += 12;
+    if(c){ pdf.testo(M, y, "Euro con i prezzi di adesso. Il totale è calcolato sui totali: può differire di un centesimo dalla somma dei giorni.", 8.5, false, 0.45); y += 12; }
+    if(T.file){ pdf.testo(M, y, "In più " + T.file + " file venduti, non compresi nell'incasso delle stampe.", 8.5, false, 0.45); y += 12; }
+  });
+  pdf.pagine.forEach((p,i)=>{
+    const s = `pagina ${i+1} di ${pdf.pagine.length}`;
+    p.push(`q 0.45 g BT /F1 8 Tf ${(pdf.W - M - pdf.larghezza(s,8)).toFixed(2)} 24 Td (${s}) Tj ET Q`);
+  });
+  const b0 = mostratiIncassi[0];
+  scaricaPdf(pdf.byte(), nomeFilePdf(["Incassi", mostratiIncassi.length > 1 ? "tutte_le_sedi" : b0.sede, b0.dal, b0.al]));
 }
 
 function salvaPdf(){

@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 10 dic 2026 – report 10 dic 2026 – incassi totali – da provare
+
+- Nel report (report.html) nuovo tasto **«€ Totali»**: tutte le giornate di una sede sommate, con «dal / al». Niente rulli: per ogni giorno stampe fatte, omaggi, scarti, vendute, incasso e quota Frame (IVA compresa), con la riga Totale e il riquadro «Quota Frame del periodo» (vendute × 1,50, omaggi × 1, imponibile, IVA, totale). PDF con lo stesso tasto PDF. Euro solo per le sedi con i conti accesi (Christmas), con i prezzi di adesso.
+- I numeri di ogni giorno sono quelli del report giornata (stessa funzione): provato sui dati veri del Christmas, 6 dic uguale al centesimo.
+
 ### 10 dic 2026 – pagina 10 dic (1) – QR del Report giornata per Frame Turni – da provare
 
 - Nel **Report giornata** c'è il tasto nuovo **«📱 QR per scheda incassi»**: apre un QR grande con i totali della giornata (stampe, omaggi, scarti, file, vendute e prezzo), gli stessi della riga TOTALE.
