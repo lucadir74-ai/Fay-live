@@ -38,7 +38,9 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 - Prova dei ragazzi: scambiati PC centrale e postazione, sul nuovo centrale (cloud automatico spento) la tendina era vuota e hanno ricreato «prova2». Alle 17:53 il centrale l'ha unita a quella già sul cloud (nuovo identificativo, stesse giornate e foto) e la pagina ha detto «La sede prova2 è stata cancellata da un'altra postazione». Non era cancellata niente.
 - Ora, se la sede aperta sparisce ma ce n'è una con lo stesso nome, la pagina passa da sola a quella, sulla stessa giornata, con un avviso breve. Una sede cancellata davvero dà ancora l'avviso di prima.
-- Provato con copia del centrale + cloud finto: unione → nessun avviso, stessa giornata; cancellazione vera → avviso come prima.
+- Prudenze: aspetta la fine dell'import; se ci sono anteprime in coda aspetta che finiscano (al massimo 2 minuti); con le Impostazioni aperte si chiudono come a ogni cambio sede (messaggio «chiuse senza salvare»). Una stampa che si stava preparando proprio in quel momento viene annullata con un messaggio, mai stampata sbagliata.
+- Tolto anche il messaggio rosso «Errore: Cannot read properties of null (reading 'unsubscribe')», che c'era già prima: il centrale non ha il collegamento in tempo reale, la pagina riprova di continuo e, se nel frattempo si cambiava sede o giornata, usciva quel messaggio (innocuo).
+- Provato con copia del centrale + cloud finto: unione → nessun avviso, stessa giornata (anche una giornata passata); anteprime in coda → aspetta, poi cambia; import in corso → aspetta; Impostazioni aperte → chiuse col messaggio; nome con accento; sede cancellata davvero → avviso come prima, subito anche con anteprime in coda.
 
 ### 11 dic 2026 – report 11 dic 2026 (2) – numeri del report che cambiavano da soli – da provare
 

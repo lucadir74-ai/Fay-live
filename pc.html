@@ -8037,7 +8037,7 @@ function riempiTendinaSedi(sel, data){
    - se sparisce proprio la sede APERTA su questo PC, si aspetta una seconda conferma
      (giro successivo) e la fine di un eventuale import, poi si chiude la sede con avviso.
      Gli originali sul disco non vengono toccati. */
-var sediControllo = { inCorso:false, sparita:null };
+var sediControllo = { inCorso:false, sparita:null, daQuando:0 };
 // stesso confronto dei nomi che usa il PC centrale quando unisce due sedi (normNome in server.mjs)
 function nomeSedeUguale(a, b){
   const n = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -8056,19 +8056,26 @@ async function aggiornaSediDaSole(){
     const aperta = cloud.sede;
     if(aperta && !nuove.some(x=>String(x.id)===String(aperta.id))){
       // sede aperta qui ma cancellata altrove
-      if(sediControllo.sparita !== aperta.id){ sediControllo.sparita = aperta.id; return; }
+      if(sediControllo.sparita !== aperta.id){ sediControllo.sparita = aperta.id; sediControllo.daQuando = Date.now(); return; }
       if(importInCorso || prog.total > 0) return;          // si aspetta la fine dell'import
-      sediControllo.sparita = null;
       /* SEDE UNITA, NON CANCELLATA (11 dic). Scambiando PC centrale e postazione, il nuovo
          centrale ha un suo elenco di sedi: se lì si crea una sede con lo stesso nome di una già
          sul cloud, il programma la unisce a quella (nuovo identificativo, stesse foto e
          giornate). Prima qui sembrava sparita e usciva «cancellata da un'altra postazione».
          Ora, se c'è una sede con lo stesso nome, si passa lì da soli, sulla stessa giornata. */
-      const gemella = nuove.find(x => nomeSedeUguale(x.nome, aperta.nome));
+      const gemella = String(aperta.nome || "").trim()
+        ? nuove.find(x => nomeSedeUguale(x.nome, aperta.nome)) : null;
+      /* anteprime ancora in coda: si lasciano finire (al massimo 2 minuti), perché riaprire la
+         giornata le mette in pausa. Solo per la sede unita: per una sede cancellata davvero le
+         anteprime non salirebbero mai e l'avviso non arriverebbe più. */
+      if(gemella && anteprimeInCoda() > 0 && Date.now() - (sediControllo.daQuando || 0) < 120000) return;
+      sediControllo.sparita = null;
       if(gemella){
         const dataAperta = cloud.servizio ? cloud.servizio.data_servizio : null;
         riempiTendinaSedi(sel, nuove);
-        await chooseSede(gemella, dataAperta);
+        /* senza await: se il centrale è lento, il controllo delle sedi non resta fermo ad
+           aspettare (chooseSede segna subito la sede nuova, quindi il giro dopo non la ripete) */
+        Promise.resolve().then(()=>chooseSede(gemella, dataAperta)).catch(e=>console.warn("sede unita", e));
         toast(`La sede "${aperta.nome}" è stata unita a quella con lo stesso nome già presente sul cloud: continui a lavorare lì, foto comprese.`, 8000);
         return;
       }
@@ -10545,7 +10552,10 @@ function subscribeRealtime(){
         const n = (cloud._rtRetry = (cloud._rtRetry||0) + 1);
         setTimeout(()=>{
           if(!cloud.servizio) return;
-          try{ sb.removeChannel(cloud.channel); }catch(_){}
+          /* (11 dic) dopo un cambio di sede o giornata cloud.channel può essere già null:
+             removeChannel(null) fallisce DOPO (promessa), il try non lo prendeva e compariva
+             «Errore: Cannot read properties of null (reading 'unsubscribe')». Innocuo, ma ora non esce. */
+          if(cloud.channel){ try{ Promise.resolve(sb.removeChannel(cloud.channel)).catch(()=>{}); }catch(_){} }
           cloud.channel = null;
           subscribeRealtime();
         }, Math.min(30000, 3000*n));
