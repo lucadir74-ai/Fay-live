@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 11 dic 2026 – pagina 11 dic 2026 (2) – «sede cancellata» dopo lo scambio centrale/postazione – da provare
+
+- Prova dei ragazzi: scambiati PC centrale e postazione, sul nuovo centrale (cloud automatico spento) la tendina era vuota e hanno ricreato «prova2». Alle 17:53 il centrale l'ha unita a quella già sul cloud (nuovo identificativo, stesse giornate e foto) e la pagina ha detto «La sede prova2 è stata cancellata da un'altra postazione». Non era cancellata niente.
+- Ora, se la sede aperta sparisce ma ce n'è una con lo stesso nome, la pagina passa da sola a quella, sulla stessa giornata, con un avviso breve. Una sede cancellata davvero dà ancora l'avviso di prima.
+- Provato con copia del centrale + cloud finto: unione → nessun avviso, stessa giornata; cancellazione vera → avviso come prima.
+
 ### 11 dic 2026 – report 11 dic 2026 (2) – numeri del report che cambiavano da soli – da provare
 
 - Il report leggeva le foto dal cloud a blocchi da 1000 **senza un ordine fisso**: con più di 1000 foto alcune venivano lette due volte e altre saltate (28-29 nov Christmas: 846 su 5054), quindi stampe e incasso cambiavano da una lettura all'altra. Nessuna foto era sparita dal cloud. Ora i blocchi sono in ordine di id.

@@ -8038,6 +8038,11 @@ function riempiTendinaSedi(sel, data){
      (giro successivo) e la fine di un eventuale import, poi si chiude la sede con avviso.
      Gli originali sul disco non vengono toccati. */
 var sediControllo = { inCorso:false, sparita:null };
+// stesso confronto dei nomi che usa il PC centrale quando unisce due sedi (normNome in server.mjs)
+function nomeSedeUguale(a, b){
+  const n = x => String(x || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  return n(a) === n(b);
+}
 async function aggiornaSediDaSole(){
   if(!sb || sediControllo.inCorso || document.hidden) return;
   const sel = $("sedeSelect");
@@ -8054,6 +8059,19 @@ async function aggiornaSediDaSole(){
       if(sediControllo.sparita !== aperta.id){ sediControllo.sparita = aperta.id; return; }
       if(importInCorso || prog.total > 0) return;          // si aspetta la fine dell'import
       sediControllo.sparita = null;
+      /* SEDE UNITA, NON CANCELLATA (11 dic). Scambiando PC centrale e postazione, il nuovo
+         centrale ha un suo elenco di sedi: se lì si crea una sede con lo stesso nome di una già
+         sul cloud, il programma la unisce a quella (nuovo identificativo, stesse foto e
+         giornate). Prima qui sembrava sparita e usciva «cancellata da un'altra postazione».
+         Ora, se c'è una sede con lo stesso nome, si passa lì da soli, sulla stessa giornata. */
+      const gemella = nuove.find(x => nomeSedeUguale(x.nome, aperta.nome));
+      if(gemella){
+        const dataAperta = cloud.servizio ? cloud.servizio.data_servizio : null;
+        riempiTendinaSedi(sel, nuove);
+        await chooseSede(gemella, dataAperta);
+        toast(`La sede "${aperta.nome}" è stata unita a quella con lo stesso nome già presente sul cloud: continui a lavorare lì, foto comprese.`, 8000);
+        return;
+      }
       azzeraSedeLocale();
       riempiTendinaSedi(sel, nuove);
       setSync(null,"Scegli una sede");
@@ -9929,7 +9947,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "11 dic 2026 (1)";
+const VERSIONE = "11 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
