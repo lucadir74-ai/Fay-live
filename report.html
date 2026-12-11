@@ -67,6 +67,7 @@
   footer{color:var(--muted); font-size:11px; text-align:center; padding:6px 16px 0}
   /* INCASSI TOTALI (10 dic): tabella giorno per giorno, scorre di lato se il telefono è stretto */
   .barra label{color:var(--muted); font-size:12px; align-self:center}
+  [hidden]{display:none !important}      /* senza, .barra{display:flex} mostrava la riga «dal / al» vuota */
   .tabInc{overflow-x:auto; background:var(--surface); border:1px solid var(--line); border-radius:13px; margin-bottom:14px}
   .tabInc table{width:100%; border-collapse:collapse; font-size:12.5px; white-space:nowrap}
   .tabInc th, .tabInc td{padding:7px 5px; text-align:right; border-bottom:1px solid var(--line)}
@@ -123,7 +124,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "10 dic 2026";
+const VERSIONE = "11 dic 2026";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -557,7 +558,8 @@ async function apriIncassi(ricarica){
     // giornate da leggere (quelle già lette restano, finché non si preme ↻)
     const daLeggere = incassiServizi.filter(sv=>!(sv.id in giornateLette));
     let fatte = 0;
-    await aGruppi(daLeggere, 4, async sv=>{
+    if(daLeggere.length) avviso(`Carico le giornate… 0 di ${daLeggere.length}`);
+    await aGruppi(daLeggere, 6, async sv=>{
       const righe = await datiGiornata(sv);
       if(giro !== incassiGiro) return;
       giornateLette[sv.id] = righe;
