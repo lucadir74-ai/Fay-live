@@ -124,7 +124,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "11 dic 2026";
+const VERSIONE = "11 dic 2026 (2)";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -371,6 +371,19 @@ async function caricaData(giorno){
   }
 }
 
+/* 11 dic: il cloud dà al massimo 1000 righe per volta, quindi si legge a blocchi, sempre
+   in ordine di id (senza ordine fisso i blocchi si sovrappongono e alcune righe saltano). */
+async function tutteLeRighe(fabbrica){
+  const tutte = [];
+  for(let da = 0; da <= 50000; da += 1000){
+    const {data, error} = await fabbrica().order("id").range(da, da+999);
+    if(error) throw error;
+    tutte.push(...(data||[]));
+    if(!data || data.length < 1000) break;
+  }
+  return tutte;
+}
+
 /* --- i numeri di una giornata (di una sede): una riga per rullo ---------------- */
 async function datiGiornata(sv){
   const {data:rulli, error:e1} = await sb.from("rulli")
@@ -389,7 +402,11 @@ async function datiGiornata(sv){
   let da = 0;
   for(;;){
     const {data:foto, error:e2} = await sb.from("foto")
-      .select("rullo_id,stampe,esportata").in("rullo_id", ids).range(da, da+999);
+      .select("rullo_id,stampe,esportata").in("rullo_id", ids)
+      /* 11 dic: SENZA ordine fisso il cloud può dare i blocchi in ordine diverso a ogni
+         richiesta: alcune foto lette due volte, altre saltate (28-29 nov: 846 su 5054), e i
+         numeri cambiavano da soli. Con l'ordine per id ogni foto si legge una volta sola. */
+      .order("id").range(da, da+999);
     if(e2) throw e2;
     (foto||[]).forEach(f=>{
       const r = perRullo[f.rullo_id]; if(!r) return;
@@ -402,8 +419,8 @@ async function datiGiornata(sv){
 
   /* Ristampe fatte in un ALTRO giorno su foto di questa giornata: vanno tolte, come nel
      report del PC, altrimenti le vendute risultano gonfiate. */
-  const {data:stampe} = await sb.from("attivita")
-    .select("rullo_lettera,quante,dettaglio").eq("servizio_id", sv.id).eq("azione","~stampa");
+  const stampe = await tutteLeRighe(()=> sb.from("attivita")
+    .select("rullo_lettera,quante,dettaglio").eq("servizio_id", sv.id).eq("azione","~stampa"));
   (stampe||[]).forEach(a=>{
     const m = /giorno=(\d{4}-\d{2}-\d{2})/.exec(a.dettaglio||"");
     if(!m || m[1] === sv.data_servizio) return;
@@ -421,8 +438,10 @@ async function datiGiornata(sv){
     const {data:altriSv} = await sb.from("servizi").select("id").eq("sede_id", sedeId);
     const ids2 = (altriSv||[]).map(x=>x.id).filter(id=>String(id)!==String(sv.id));
     if(ids2.length){
-      const {data:loro} = await sb.from("attivita")
-        .select("quante,dettaglio").in("servizio_id", ids2).eq("azione","~stampa");
+      // solo le stampe uscite QUESTO giorno («giorno=» è sempre il primo pezzo del dettaglio)
+      const loro = await tutteLeRighe(()=> sb.from("attivita")
+        .select("quante,dettaglio").in("servizio_id", ids2).eq("azione","~stampa")
+        .like("dettaglio", "giorno=" + sv.data_servizio + "%"));
       let n = 0;
       (loro||[]).forEach(a=>{
         const m = /giorno=(\d{4}-\d{2}-\d{2})/.exec(a.dettaglio||"");

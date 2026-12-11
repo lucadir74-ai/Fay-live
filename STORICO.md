@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 11 dic 2026 – report 11 dic 2026 (2) – numeri del report che cambiavano da soli – da provare
+
+- Il report leggeva le foto dal cloud a blocchi da 1000 **senza un ordine fisso**: con più di 1000 foto alcune venivano lette due volte e altre saltate (28-29 nov Christmas: 846 su 5054), quindi stampe e incasso cambiavano da una lettura all'altra. Nessuna foto era sparita dal cloud. Ora i blocchi sono in ordine di id.
+- Anche le stampe registrate (~stampa) si leggono a blocchi: prima ne arrivavano al massimo 1000 (al Christmas sono 3401) e le «foto di altri giorni» potevano restare fuori. Per gli altri giorni si leggono solo quelle con «giorno=» di quel giorno.
+- Christmas 28/11-10/12 ora: 4189 stampe, 4130 vendute, 24.780 €, Frame 7.572,54 €, uguali a ogni rilettura. pc.html e tablet.html ordinavano già: non toccati.
+
 ### 11 dic 2026 – report 11 dic 2026 – riga «dal / al» nascosta – da provare
 
 - La riga «dal / al» degli incassi totali si vedeva vuota anche nel report giornata (lo stile della barra vinceva su «nascosto»): ora compare solo dopo «€ Totali». Il conteggio «Carico le giornate…» compare subito.
