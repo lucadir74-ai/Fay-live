@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 11 dic 2026 – report 11 dic 2026 – riga «dal / al» nascosta – da provare
+
+- La riga «dal / al» degli incassi totali si vedeva vuota anche nel report giornata (lo stile della barra vinceva su «nascosto»): ora compare solo dopo «€ Totali». Il conteggio «Carico le giornate…» compare subito.
+
 ### 10 dic 2026 – report 10 dic 2026 – incassi totali – da provare
 
 - Nel report (report.html) nuovo tasto **«€ Totali»**: tutte le giornate di una sede sommate, con «dal / al». Niente rulli: per ogni giorno stampe fatte, omaggi, scarti, vendute, incasso e quota Frame (IVA compresa), con la riga Totale e il riquadro «Quota Frame del periodo» (vendute × 1,50, omaggi × 1, imponibile, IVA, totale). PDF con lo stesso tasto PDF. Euro solo per le sedi con i conti accesi (Christmas), con i prezzi di adesso.
