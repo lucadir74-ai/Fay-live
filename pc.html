@@ -735,6 +735,7 @@
   <h3 id="origKoTitle">⛔ Originali NON salvati</h3>
   <div id="origKoBody"></div>
   <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap">
+    <button id="origKoLascia" title="Per un file rovinato che non si riesce a copiare: chiude la fascia rossa, la foto resta solo come anteprima">Lascia perdere (file rovinato)</button>
     <button id="origKoOk">Ho capito</button>
     <button id="origKoRetry">Riprova adesso</button>
   </div>
@@ -3850,6 +3851,18 @@ function fineImport(batch, esito, opz){
   }catch(_){}
 }
 $("origKoOk").onclick = ()=> $("origKoDlg").close();
+/* File rovinato sulla scheda: riprovare non serve, ma la fascia rossa restava per sempre.
+   Si chiude a mano: la foto resta in griglia con la sola anteprima. */
+$("origKoLascia").onclick = ()=>{
+  const el = typeof fineImport._elenco === "function" ? fineImport._elenco() : "";
+  if(!confirm(`Lasciare perdere le foto senza originale${el ? " (" + el + ")" : ""}?\n\n`
+    + `Restano in griglia ma SOLO come anteprima: niente stampa né invio in alta qualità.\n`
+    + `Usalo solo se il file è rovinato e "Riprova adesso" non funziona.`)) return;
+  try{ logEvento("originali lasciati perdere", {esito:"scelta operatore", dettaglio: el}); }catch(_){}
+  if(typeof fineImport._chiudi === "function") fineImport._chiudi();
+  else try{ $("origKoDlg").close(); }catch(_){}
+  toast("Avviso chiuso — quella foto resta solo come anteprima", 5000);
+};
 $("origKoRetry").onclick = ()=>{ const r = fineImport._riprova; if(typeof r === "function") r(); };
 
 /* coda parallela di sincronizzazione anteprime sul cloud (non blocca l'import) */
@@ -10042,7 +10055,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "12 dic 2026 (1)";
+const VERSIONE = "12 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

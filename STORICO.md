@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 12 dic 2026 – pagina 12 dic 2026 (2) – la fascia rossa "SENZA ORIGINALE" si può chiudere – da pushare
+
+- **Durante l'evento una foto (F-171) aveva il file rovinato sulla scheda: non si copiava, "Riprova adesso" non serviva e la fascia rossa restava per sempre.**
+- Nella finestra che si apre cliccando la fascia c'è ora il tasto **Lascia perdere (file rovinato)**: chiede conferma, chiude la fascia, la foto resta in griglia solo come anteprima (niente stampa né alta qualità). La scelta viene scritta nel registro.
+
 ### 12 dic 2026 – programma 12 dic 2026 n.2 – il centrale dichiara la sede giusta all'assistenza – da pushare
 
 - **Un PC con due giornate nella stessa data (es. «prova» e «amendola 12/12») si presentava nella pagina di assistenza con la prima trovata: LAPTOP-K9J5IGIT stampava ad amendola ma compariva sotto «prova».**
