@@ -2029,14 +2029,34 @@ function salvaCodaCloud() {
   } catch (_) { try { db.exec("ROLLBACK"); } catch (_) {} }
 }
 process.on("exit", () => { try { salvaCodaCloud(); } catch (_) {} });
-function sedeInCorso() {
-  let g = null, gQui = null;
-  for (const s of tab("servizi").values()) {
-    if (!g || String(s.data_servizio) > String(g.data_servizio)) g = s;
-    if (sedeQui(s.sede_id) && (!gQui || String(s.data_servizio) > String(gQui.data_servizio))) gQui = s;
+/* (12 dic) Con più giornate nella stessa data (es. «prova» e la sede vera) si prendeva la prima
+   trovata: un PC che lavorava ad «amendola» si presentava come «prova» nella pagina di assistenza.
+   Ora, fra le giornate dell'ultima data, vince quella su cui si è lavorato per ultimo: foto
+   importate, rulli creati, stampe e altre azioni (attivita). A parità resta la prima, come prima. */
+const msDi = v => { const t = v ? new Date(v).getTime() : 0; return Number.isFinite(t) ? t : 0; };
+function ultimoLavoro(s) {
+  const id = String(s.id);
+  let t = msDi(s.creato_il);
+  for (const r of tab("rulli").values()) {
+    if (String(r.servizio_id) !== id) continue;
+    t = Math.max(t, msDi(r.creato_il));
+    for (const f of fotoPerRullo.get(String(r.id)) || []) t = Math.max(t, msDi(f.creata_il));
   }
-  g = gQui || g;
-  if (!g) return null;
+  for (const a of tab("attivita").values()) if (String(a.servizio_id) === id) t = Math.max(t, msDi(a.creato_il));
+  return t;
+}
+function sedeInCorso() {
+  const tutti = [...tab("servizi").values()];
+  const qui = tutti.filter(s => sedeQui(s.sede_id));
+  const lista = qui.length ? qui : tutti;
+  if (!lista.length) return null;
+  const ultimaData = lista.reduce((m, s) => String(s.data_servizio) > m ? String(s.data_servizio) : m, "");
+  const stessa = lista.filter(s => String(s.data_servizio) === ultimaData);
+  let g = stessa[0];
+  if (stessa.length > 1) {
+    let tg = ultimoLavoro(g);
+    for (const s of stessa.slice(1)) { const t = ultimoLavoro(s); if (t > tg) { g = s; tg = t; } }
+  }
   const sd = tab("sedi").get(String(g.sede_id));
   return (sd ? sd.nome : "?") + (String(g.data_servizio) === giornoDi(new Date()) ? "" : ` (ultima giornata ${g.data_servizio})`);
 }

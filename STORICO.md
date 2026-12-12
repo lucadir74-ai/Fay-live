@@ -34,6 +34,13 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 12 dic 2026 – programma 12 dic 2026 n.2 – il centrale dichiara la sede giusta all'assistenza – da pushare
+
+- **Un PC con due giornate nella stessa data (es. «prova» e «amendola 12/12») si presentava nella pagina di assistenza con la prima trovata: LAPTOP-K9J5IGIT stampava ad amendola ma compariva sotto «prova».**
+- Ora fra le giornate dell'ultima data vince quella su cui si è lavorato per ultimo: foto importate, rulli creati, stampe e altre azioni. Cambia solo il nome mostrato nell'assistenza, non i dati.
+- Provato con un centrale di prova e un cloud finto: rullo, foto o stampa su una giornata la fanno diventare quella dichiarata; una giornata di un altro giorno non conta. Con 200.000 azioni il calcolo dura 13 millesimi, una volta al minuto.
+- Vale solo dopo che il PC ha preso l'aggiornamento. Il nome resta quello scelto dai ragazzi per la sede.
+
 ### 12 dic 2026 – assistenza – selettore della sede – da pushare
 
 - **Con tanti PC centrali la pagina di assistenza mostrava troppe schede e non si trovava quella giusta.**
