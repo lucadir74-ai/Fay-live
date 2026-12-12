@@ -34,6 +34,14 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 12 dic 2026 – programma n.1 (2026121201) – stampante predefinita impostata da Fay Live – da provare
+
+- **All'avvio compariva l'avviso giallo «Nessuna stampante predefinita: le foto non verrebbero stampate» e bisognava andare a mano nelle Impostazioni di Windows.**
+- Ora, se la predefinita non è una DNP o una Mitsubishi, Fay Live elenca quelle installate (con il numero; segna quelle che risultano spente o scollegate) e chiede «Quale metto come predefinita?». Premi il numero e Invio: la imposta lui e toglie la spunta «Consenti a Windows di gestire la stampante predefinita», così Windows non la cambia più da solo. Con 0 non cambia niente.
+- È la stessa cosa che si fa a mano da Impostazioni > Stampanti e scanner: vale solo per l'utente di Windows, niente permesso da amministratore, e si può sempre cambiare da lì. Fay Live controlla subito che il cambio sia andato; se Windows non lo accetta restano le istruzioni a mano e la domanda «Apro Fay Live lo stesso?» di prima.
+- Se sul PC non c'è nessuna DNP o Mitsubishi installata (driver mancante), da Fay Live non si può fare: lo dice chiaramente.
+- Da provare: avviare Fay Live con internet (si aggiorna da solo), sul PC con l'avviso giallo deve comparire l'elenco; scelto il numero deve dire «[OK] Stampante predefinita: …» e aprirsi senza altre domande.
+
 ### 11 dic 2026 – pagina 11 dic 2026 (2) – «sede cancellata» dopo lo scambio centrale/postazione – da provare
 
 - Prova dei ragazzi: scambiati PC centrale e postazione, sul nuovo centrale (cloud automatico spento) la tendina era vuota e hanno ricreato «prova2». Alle 17:53 il centrale l'ha unita a quella già sul cloud (nuovo identificativo, stesse giornate e foto) e la pagina ha detto «La sede prova2 è stata cancellata da un'altra postazione». Non era cancellata niente.

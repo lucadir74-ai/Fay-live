@@ -1,10 +1,10 @@
 {
-    "versione":  2026120901,
-    "data":  "9 dic 2026 n.1",
-    "note":  "Foto rifiutate dal cloud perche' il loro rullo lassu' non c'e' piu': ora il rullo si rimanda da solo",
+    "versione":  2026121201,
+    "data":  "12 dic 2026 n.1",
+    "note":  "Stampante: se la predefinita non e' la DNP o la Mitsubishi, Fay Live la imposta da solo (si sceglie col numero)",
     "file":  {
                  "server.mjs":  "ad2a6a400400e32d9936a7c0e5e499a465812b0ca45cd6f545bd6d65aeb35ff8",
-                 "rete.ps1":  "cbd5e7b58eeb33db1a2aa64b9afb0d9d51a7c0366ac2ff1c47e15d8e3ccdc2b1",
+                 "rete.ps1":  "0f4021c75ebbd393ad4a4a474d3c8bf7da22924efa1a286526c797ebf05b42e2",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "12a1b99ca7a1d6f077e6d1c78c1ec4379d1f721320226813c9280c598e70da3b",
                  "_avvio.bat":  "829428458378bb47280feb9093ced0057d2a04bf4f907deef70060c90befd2be",
