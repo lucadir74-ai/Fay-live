@@ -1017,10 +1017,6 @@
 
 <dialog id="contiDlg" style="max-width:640px;width:92vw;margin:auto">
   <h3 id="contiTitolo" style="margin-bottom:6px"></h3>
-  <div id="contiVerso" style="display:flex;gap:8px;margin-bottom:10px">
-    <button id="contiSegna" style="flex:1">➕ Segna</button>
-    <button id="contiTogli" style="flex:1">➖ Togli (segnati per sbaglio)</button>
-  </div>
   <p id="contiHint" class="hint" style="margin-bottom:12px"></p>
   <div id="contiLista" style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto"></div>
   <div id="contiRapidi" style="display:flex;gap:8px;margin-top:10px">
@@ -5159,127 +5155,100 @@ async function annullaStat(perRullo, campo){
   renderTabs();
   toast("Annullato");
 }
-/* (12 dic) Togli omaggi/scarti segnati per sbaglio (finestra Omaggio/Scarto → «➖ Togli»).
-   Per ogni rullo si toglie al massimo quanto è segnato ADESSO (un aggiornamento da un'altra
-   postazione può averlo cambiato mentre la finestra era aperta). Sul cloud va un delta
-   negativo nella solita coda: niente attese, niente blocchi. Il messaggio ha «Annulla». */
-function togliStat(set, campo){
-  const perRullo = {}, tolte = [];
-  set.forEach(p=>{
-    const L = p.letter, st = state.rulloStats[L] || {};
-    const gia = perRullo[L] || 0;
-    if(gia < Math.max(0, st[campo]||0)){ perRullo[L] = gia + 1; tolte.push(p); }
-  });
-  const rulli = Object.keys(perRullo);
-  if(!rulli.length){ toast(campo==="omaggi" ? "Nessun omaggio da togliere" : "Nessuno scarto da togliere"); return; }
-  for(const L of rulli){
-    const n = perRullo[L];
-    const st = state.rulloStats[L] = state.rulloStats[L] || {omaggi:0, scarti:0, file_venduti:0};
-    st[campo] = Math.max(0, (st[campo]||0) - n);
-    if(sb && cloud.servizio) scrivi({k:"stat", srv:cloud.servizio.id, L, campo, delta:-n});
-  }
-  renderTabs();
-  const az = AZIONE_STAT[campo] || campo;
-  registraAzione(az + " tolto", tolte);
-  const tot = tolte.length;
-  const nome = campo==="omaggi" ? (tot===1?"omaggio tolto":"omaggi tolti") : (tot===1?"scarto tolto":"scarti tolti");
-  toastAnnulla(`${tot} ${nome} dal rullo ${rulli.sort().join(", ")}`, "Annulla", ()=>{
-    for(const L of rulli){
-      const st = state.rulloStats[L] = state.rulloStats[L] || {omaggi:0, scarti:0, file_venduti:0};
-      st[campo] = (st[campo]||0) + perRullo[L];
-      if(sb && cloud.servizio) scrivi({k:"stat", srv:cloud.servizio.id, L, campo, delta:perRullo[L]});
-    }
-    renderTabs();
-    registraAzione(az + " tolto annullato", tolte);
-    toast("Rimesso com'era");
-  });
-}
 $("selFile").onclick    = async ()=>{ const set=selSet(); await segnaStat(set,"file_venduti","vendute come file"); fineVendita(set); };
-/* CONTEGGI: omaggi, scarti e stampe da togliere passano da una finestra dove si sceglie
-   foto per foto quante. Prima i tre tasti contavano subito UNA per ogni foto selezionata:
-   con 4 foto selezionate e un solo omaggio non c'era modo di dirlo.
-   Omaggi e scarti si sommano ancora con segnaStat (stesso conteggio per rullo, stesso
-   Annulla): la foto viene semplicemente ripetuta tante volte quante indicate. */
-const conti = { modo:null, set:[], n:new Map() };
+/* CONTEGGI. «Togli stampa» (menù Altro della foto aperta) sceglie foto per foto quante
+   stampe togliere. Omaggio e Scarto invece (12 dic) mostrano il NUMERO DEL RULLO.
+   (12 dic) OMAGGI E SCARTI SI VEDONO E SI CAMBIANO DALLA FINESTRA. Prima la finestra chiedeva
+   solo quanti AGGIUNGERNE: per toglierne uno segnato per sbaglio c'era solo «Annulla» nei
+   pochi secondi del messaggio, oppure il Report giornata a fine serata. Omaggi e scarti non
+   sono salvati foto per foto ma come numero del rullo (lo stesso del Report): ora, aprendo
+   Omaggio o Scarto con delle foto selezionate, c'è una riga per ogni loro rullo con il numero
+   già segnato e − / +. «Salva» scrive solo la DIFFERENZA (es. da 2 a 1 = −1) nella solita
+   coda: niente attese sul cloud, con la linea giù si salva su questo PC e parte dopo, e se
+   un'altra postazione ha segnato qualcosa nel frattempo il suo numero non si perde. Mai
+   sotto zero; il + si ferma alle stampe del rullo (meno l'altro numero: omaggi + scarti
+   non possono superare le stampe). Il messaggio dopo il salvataggio ha «Annulla». */
+const conti = { modo:null, set:[], n:new Map(), rulli:[] };
 const CONTI_MODI = {
-  omaggi: { titolo:"🎁 Omaggio", hint:"Quante stampe di ogni foto hai regalato?", tasto:n=>`Segna ${n} ${n===1?"omaggio":"omaggi"}` },
-  scarti: { titolo:"🗑 Scarto",  hint:"Quante stampe di ogni foto sono venute male e le hai buttate?", tasto:n=>`Segna ${n} ${n===1?"scarto":"scarti"}` },
+  omaggi: { titolo:"🎁 Omaggi", parole:["omaggio","omaggi"] },
+  scarti: { titolo:"🗑 Scarti", parole:["scarto","scarti"] },
   meno:   { titolo:"➖ Togli stampa", hint:"Quante stampe togliere dal contatore (la stampa era stata annullata e non è uscita)?", tasto:n=>`Togli ${n} ${n===1?"stampa":"stampe"}` }
 };
-/* Omaggi, scarti e stampe tolte non possono superare le stampe della foto: prima si potevano
-   segnare omaggi su foto mai stampate e il report mostrava nulle senza stampe. */
-/* (12 dic) TOGLI OMAGGI E SCARTI DAL PROGRAMMA. Prima un omaggio o uno scarto segnato per
-   sbaglio si toglieva solo con «Annulla» nei pochi secondi del messaggio, oppure a fine
-   serata correggendo il numero nel Report giornata. Ora la stessa finestra di Omaggio e
-   Scarto ha in cima «➕ Segna» / «➖ Togli»: si selezionano le foto, si apre Omaggio (o
-   Scarto), si passa a Togli e si sceglie quanti togliere.
-   Omaggi e scarti NON sono salvati foto per foto ma come numero del rullo: «Togli» quindi
-   abbassa il numero del rullo delle foto scelte, e non può andare sotto quelli segnati
-   (non si possono togliere 3 omaggi da un rullo che ne ha 2). Niente domanda di conferma:
-   come per Segna c'è il messaggio con «Annulla». La scrittura sul cloud passa dalla stessa
-   coda di Segna (si somma un numero negativo): con la linea giù si rimanda e non blocca. */
-function contiStat(L){ const st = state.rulloStats[L] || {}; return Math.max(0, st[conti.modo]||0); }
-// già scelti per lo stesso rullo nelle ALTRE righe (in Togli il tetto è per rullo, non per foto)
-function contiAltriRullo(p){ let t=0; conti.n.forEach((v,q)=>{ if(q!==p && q.letter===p.letter) t+=v; }); return t; }
-function contiMax(p){
-  if(conti.togli) return Math.max(0, contiStat(p.letter) - contiAltriRullo(p));
-  return p.prints||0;
-}
+const contiPerRullo = m => m==="omaggi" || m==="scarti";
+/* Togli stampa: non più delle stampe della foto */
+function contiMax(p){ return p.prints||0; }
 function contiTot(){ let t=0; conti.n.forEach(v=>t+=v); return t; }
-function contiPuoTogliere(m){ return m==="omaggi" || m==="scarti"; }
-/* righe della finestra: in Segna solo le foto stampate; in Togli tutte (una foto con omaggio
-   può essere tornata a 0 stampe con «Togli stampa», e l'omaggio va tolto lo stesso) */
-function contiPrepara(){
-  const set = conti.tutte;
-  const lista = conti.togli ? set : set.filter(p=>(p.prints||0)>0);
-  conti.set = lista;
-  conti.n = new Map(lista.map(p=>[p, 0]));
-  if(lista.length===1){ const p = lista[0]; conti.n.set(p, Math.min(1, contiMax(p))); }   // una sola foto: già pronta
-  return lista;
+function contiStatRullo(L, campo){ const st = state.rulloStats[L] || {}; return Math.max(0, st[campo]||0); }
+function stampeRulloOggi(L){ let t=0; state.photos.forEach(p=>{ if(p.letter===L) t += (p.prints||0); }); return t; }
+// tetto del +: stampe del rullo meno l'altro numero; mai sotto il numero già segnato (dati vecchi oltre il tetto: si può solo scendere)
+function contiMaxRullo(r){
+  const altro = conti.modo==="omaggi" ? "scarti" : "omaggi";
+  return Math.max(r.partenza, stampeRulloOggi(r.L) - contiStatRullo(r.L, altro));
 }
-/* Omaggio e Scarto si aprono dalla barra di selezione; Togli stampa (raro: stampa annullata)
-   sta nel menù Altro della foto aperta e vale solo per quella. */
 function contiApri(modo, set){
   set = set || selSet();
   if(!set.length){ toast("Nessuna foto selezionata"); return; }
-  conti.modo = modo; conti.tutte = set; conti.togli = false;
-  let lista = contiPrepara();
-  if(!lista.length){
-    /* foto non stampate: per segnare non vanno bene, ma se sul loro rullo c'è qualcosa
-       da togliere la finestra si apre già su «Togli» invece di fermarsi */
-    if(contiPuoTogliere(modo) && set.some(p=>contiStat(p.letter)>0)){ conti.togli = true; lista = contiPrepara(); }
-    else { toast(set.length===1 ? "Questa foto non risulta stampata" : "Queste foto non risultano stampate"); return; }
+  conti.modo = modo;
+  if(contiPerRullo(modo)){
+    const perL = new Map();
+    set.forEach(p=>{ if(!perL.has(p.letter)) perL.set(p.letter, []); perL.get(p.letter).push(p); });
+    conti.rulli = [...perL.keys()].sort().map(L=>{
+      const n = contiStatRullo(L, modo);
+      return { L, foto: perL.get(L), partenza: n, valore: n };
+    });
+    conti.set = []; conti.n = new Map();
   }else{
-    const escluse = set.length - lista.length;
-    if(escluse) toast(`${escluse} ${escluse===1?"foto non stampata è esclusa":"foto non stampate sono escluse"}`, 4000);
+    const lista = set.filter(p=>(p.prints||0)>0);     // solo le foto stampate
+    if(!lista.length){ toast(set.length===1 ? "Questa foto non risulta stampata" : "Queste foto non risultano stampate"); return; }
+    conti.rulli = []; conti.set = lista;
+    conti.n = new Map(lista.map(p=>[p, lista.length===1 ? 1 : 0]));   // una sola foto: già pronta
   }
   contiDisegna();
   $("contiDlg").showModal();
 }
-function contiCambiaVerso(togli){
-  if(!contiPuoTogliere(conti.modo) || conti.togli===togli) return;
-  conti.togli = togli;
-  contiPrepara();
-  contiDisegna();
-}
-$("contiSegna").onclick = ()=> contiCambiaVerso(false);
-$("contiTogli").onclick = ()=> contiCambiaVerso(true);
 function contiDisegna(){
   const m = CONTI_MODI[conti.modo];
-  const parola = conti.modo==="omaggi" ? ["omaggio","omaggi"] : ["scarto","scarti"];
-  $("contiVerso").style.display = contiPuoTogliere(conti.modo) ? "flex" : "none";
-  $("contiSegna").classList.toggle("primary", !conti.togli);
-  $("contiTogli").classList.toggle("primary", !!conti.togli);
-  $("contiTitolo").textContent = (conti.togli ? (conti.modo==="omaggi" ? "➖ Togli omaggi" : "➖ Togli scarti") : m.titolo)
-                               + (conti.set.length>1 ? " — " + conti.set.length + " foto" : "");
-  if(conti.togli){
-    const rulli = [...new Set(conti.set.map(p=>p.letter))].sort();
-    const quanti = rulli.map(L=>{ const n = contiStat(L); return `rullo ${L}: ${n} ${n===1?parola[0]:parola[1]}`; }).join(" · ");
-    $("contiHint").textContent = `Quanti ${parola[1]} segnati per sbaglio vuoi togliere? Segnati finora: ${quanti}.`;
-  }else $("contiHint").textContent = m.hint;
-  $("contiRapidi").style.display = (conti.n.size>1 && !conti.togli) ? "flex" : "none";
   const box = $("contiLista"); box.innerHTML = "";
-  const aggiorna = [];
+  $("contiRapidi").style.display = (!contiPerRullo(conti.modo) && conti.n.size>1) ? "flex" : "none";
+  if(contiPerRullo(conti.modo)){
+    $("contiTitolo").textContent = m.titolo;
+    $("contiHint").textContent = `${m.parole[1][0].toUpperCase()+m.parole[1].slice(1)} segnati sul rullo (lo stesso numero del Report giornata): cambialo con − e + e premi Salva.`;
+    conti.rulli.forEach(r=>{
+      const riga = document.createElement("div");
+      riga.style.cssText = "display:flex;align-items:center;gap:12px;padding:6px;border:1px solid var(--line);border-radius:10px";
+      const img = document.createElement("img");
+      img.style.cssText = "width:72px;height:48px;object-fit:cover;border-radius:6px;background:#000";
+      const p0 = r.foto[0], src = p0 && (p0.thumbMod || p0.thumb); if(src) img.src = src;
+      const nome = document.createElement("div"); nome.style.cssText = "flex:1;min-width:0";
+      const tit = document.createElement("b"); tit.textContent = "Rullo " + r.L;
+      const s = document.createElement("div"); s.className = "hint";
+      const codici = r.foto.slice(0,3).map(p=>p.code).join(", ") + (r.foto.length>3 ? " e altre " + (r.foto.length-3) : "");
+      const st = stampeRulloOggi(r.L);
+      s.textContent = `${r.foto.length===1 ? "foto selezionata" : "foto selezionate"}: ${codici} · stampe del rullo: ${st}`;
+      const era = document.createElement("div"); era.className = "hint"; era.style.color = "var(--accent)";
+      nome.append(tit, s, era);
+      const meno = document.createElement("button"); meno.textContent = "−";
+      const num  = document.createElement("span");  num.style.cssText = "min-width:28px;text-align:center;font-size:18px;font-weight:700";
+      const piu  = document.createElement("button"); piu.textContent = "+";
+      const agg = ()=>{
+        num.textContent = r.valore;
+        num.style.color = r.valore!==r.partenza ? "var(--accent)" : (r.valore ? "var(--ink)" : "var(--muted)");
+        era.textContent = r.valore!==r.partenza ? `prima erano ${r.partenza}` : "";
+        meno.disabled = r.valore<=0;
+        piu.disabled = r.valore>=contiMaxRullo(r);
+        piu.title = piu.disabled ? (st ? "Non più delle stampe del rullo (omaggi + scarti)" : "Nessuna stampa su questo rullo") : "";
+        contiTasto();
+      };
+      meno.onclick = ()=>{ r.valore = Math.max(0, r.valore-1); agg(); };
+      piu.onclick  = ()=>{ r.valore = Math.min(contiMaxRullo(r), r.valore+1); agg(); };
+      riga.append(img, nome, meno, num, piu); box.appendChild(riga);
+      agg();
+    });
+    contiTasto();
+    return;
+  }
+  $("contiTitolo").textContent = m.titolo + (conti.set.length>1 ? " — " + conti.set.length + " foto" : "");
+  $("contiHint").textContent   = m.hint;
   conti.n.forEach((v,p)=>{
     const riga = document.createElement("div");
     riga.style.cssText = "display:flex;align-items:center;gap:12px;padding:6px;border:1px solid var(--line);border-radius:10px";
@@ -5291,33 +5260,59 @@ function contiDisegna(){
     nome.appendChild(cod);
     {
       const s = document.createElement("div"); s.className = "hint";
-      s.textContent = `${conti.togli ? "rullo " + p.letter + " · " : ""}stampata ${p.prints||0} ${p.prints===1?"volta":"volte"}`;
+      s.textContent = `stampata ${p.prints} ${p.prints===1?"volta":"volte"}`;
       nome.appendChild(s);
     }
     const meno = document.createElement("button"); meno.textContent = "−";
     const num  = document.createElement("span");  num.style.cssText = "min-width:28px;text-align:center;font-size:18px;font-weight:700";
     const piu  = document.createElement("button"); piu.textContent = "+";
     const agg = ()=>{ const x=conti.n.get(p); num.textContent = x; num.style.color = x ? "var(--accent)" : "var(--muted)";
-                      meno.disabled = x<=0; piu.disabled = x>=contiMax(p); };
-    aggiorna.push(agg);
-    // in Togli il tetto è del rullo: cambiando una riga cambia il «+» delle altre dello stesso rullo
-    const tutte = ()=>{ aggiorna.forEach(f=>f()); contiTasto(); };
-    meno.onclick = ()=>{ conti.n.set(p, Math.max(0, conti.n.get(p)-1)); tutte(); };
-    piu.onclick  = ()=>{ conti.n.set(p, Math.min(contiMax(p), conti.n.get(p)+1)); tutte(); };
+                      meno.disabled = x<=0; piu.disabled = x>=contiMax(p); contiTasto(); };
+    meno.onclick = ()=>{ conti.n.set(p, Math.max(0, conti.n.get(p)-1)); agg(); };
+    piu.onclick  = ()=>{ conti.n.set(p, Math.min(contiMax(p), conti.n.get(p)+1)); agg(); };
     riga.append(img, nome, meno, num, piu); box.appendChild(riga);
+    agg();
   });
-  aggiorna.forEach(f=>f());
   contiTasto();
 }
 function contiTasto(){
   if(!conti.modo) return;
+  if(contiPerRullo(conti.modo)){
+    const cambi = conti.rulli.filter(r=>r.valore!==r.partenza).length;
+    $("contiOk").textContent = cambi ? "Salva" : "Nessuna modifica";
+    $("contiOk").disabled = !cambi;
+    return;
+  }
   const t = contiTot();
-  if(conti.togli){
-    const nulla = !conti.set.some(p=>contiStat(p.letter)>0);
-    const parola = conti.modo==="omaggi" ? (t===1?"omaggio":"omaggi") : (t===1?"scarto":"scarti");
-    $("contiOk").textContent = t ? `Togli ${t} ${parola}` : (nulla ? "Niente da togliere" : "Conferma");
-  }else $("contiOk").textContent = t ? CONTI_MODI[conti.modo].tasto(t) : "Conferma";
+  $("contiOk").textContent = t ? CONTI_MODI[conti.modo].tasto(t) : "Conferma";
   $("contiOk").disabled = !t;
+}
+/* Salva i numeri cambiati: per ogni rullo la differenza fra quello scelto e quello che c'era
+   all'apertura. Righe per l'assistenza: «~omaggio»/«~scarto» quando sale, «… tolto» quando
+   scende, con le foto selezionate di quel rullo. */
+function salvaStatRulli(campo, cambi, annullo){
+  const az = AZIONE_STAT[campo] || campo;
+  for(const c of cambi){
+    const st = state.rulloStats[c.L] = state.rulloStats[c.L] || {omaggi:0, scarti:0, file_venduti:0};
+    st[campo] = Math.max(0, (st[campo]||0) + c.delta);
+    if(sb && cloud.servizio) scrivi({k:"stat", srv:cloud.servizio.id, L:c.L, campo, delta:c.delta});
+    const ripetute = []; for(let i=0;i<Math.abs(c.delta);i++) ripetute.push(c.foto[i % c.foto.length]);
+    registraAzione(az + (c.delta<0 ? " tolto" : "") + (annullo ? " annullato" : ""), ripetute);
+  }
+  renderTabs();
+}
+function contiSalvaRulli(){
+  const campo = conti.modo, parole = CONTI_MODI[campo].parole;
+  const cambi = conti.rulli.filter(r=>r.valore!==r.partenza)
+                           .map(r=>({L:r.L, foto:r.foto, delta:r.valore-r.partenza, da:r.partenza, a:r.valore}));
+  if(!cambi.length) return;
+  $("contiDlg").close();
+  salvaStatRulli(campo, cambi, false);
+  const testo = parole[1][0].toUpperCase() + parole[1].slice(1) + ": " + cambi.map(c=>`rullo ${c.L} ${c.da} → ${c.a}`).join(", ");
+  toastAnnulla(testo, "Annulla", ()=>{
+    salvaStatRulli(campo, cambi.map(c=>Object.assign({}, c, {delta:-c.delta})), true);
+    toast("Rimesso com'era");
+  });
 }
 $("selOmaggi").onclick = ()=> contiApri("omaggi");
 $("selScarti").onclick = ()=> contiApri("scarti");
@@ -5326,6 +5321,7 @@ $("contiNo").onclick = ()=> $("contiDlg").close();
 $("contiTutte1").onclick = ()=>{ conti.n.forEach((v,p)=>conti.n.set(p, Math.min(1, contiMax(p)))); contiDisegna(); };
 $("contiZero").onclick   = ()=>{ conti.n.forEach((v,p)=>conti.n.set(p, 0)); contiDisegna(); };
 $("contiOk").onclick = async ()=>{
+  if(contiPerRullo(conti.modo)){ contiSalvaRulli(); return; }
   const scelte = [...conti.n].filter(([p,v])=>v>0);
   if(!scelte.length) return;
   if(conti.modo==="meno"){
@@ -5345,12 +5341,6 @@ $("contiOk").onclick = async ()=>{
     toast(`Tolte ${tot} ${tot===1?"stampa":"stampe"} (${scelte.map(([p])=>p.code).join(", ")})`);
     return;
   }
-  $("contiDlg").close();
-  const ripetute = [];
-  scelte.forEach(([p,v])=>{ for(let i=0;i<v;i++) ripetute.push(p); });
-  if(conti.togli){ togliStat(ripetute, conti.modo); return; }
-  if(conti.modo==="omaggi") await segnaStat(ripetute,"omaggi","in omaggio");
-  else                      await segnaStat(ripetute,"scarti","segnate come scarto");
 };
 $("selPrint").onclick = async ()=>{ const set=selSet(); await printPhotos(set, {da:"barra selezione"}); fineVendita(set, true); };   // dopo la stampa niente finestra del QR
 $("selExport").onclick = async ()=>{ const set=selSet(); await exportPhotos(set); fineVendita(set, true); };
