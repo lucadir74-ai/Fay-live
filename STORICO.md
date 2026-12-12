@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 12 dic 2026 – assistenza – selettore della sede – da pushare
+
+- **Con tanti PC centrali la pagina di assistenza mostrava troppe schede e non si trovava quella giusta.**
+- Ora in alto c'è «Sede:»: scegli la sede e compaiono solo i PC di quella sede. In cima le sedi con un PC acceso (pallino ●), con quanti PC e quanti accesi. «Tutte le sedi» mostra tutto come prima. La scelta si ricorda alla prossima apertura.
+- La sede di un PC è quella che il centrale ha aperta in quel momento: se nello stesso giorno ha più giornate (es. «prova» e un'altra), può comparire sotto «prova».
+
 ### 12 dic 2026 – pagina 12 dic 2026 (1) – omaggi e scarti si vedono e si cambiano dalla finestra – da provare
 
 - **Un omaggio o uno scarto segnato per sbaglio si toglieva solo con «Annulla» nei pochi secondi del messaggio, oppure a fine serata dal Report giornata.**

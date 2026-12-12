@@ -56,6 +56,7 @@
     <a id="vaiReport" hidden style="padding:6px 12px;border-radius:8px;border:1px solid #aaa;background:#fff;color:#222;text-decoration:none">Report →</a>
   </div>
   <p class="nota">Cosa succede ai PC centrali degli eventi, visto da qui. Si aggiorna da solo ogni 30 secondi. Guardare non disturba chi lavora.</p>
+  <div class="barra"><label for="sceltaSede"><b>Sede:</b></label> <select id="sceltaSede" style="min-width:260px;max-width:100%"><option value="">— scegli la sede —</option></select></div>
   <div id="pcs" class="pcs"><div class="vuoto">Carico…</div></div>
 
   <div id="dettaglio" hidden>
@@ -147,12 +148,49 @@ function schedaPc(c) {
   if (c.versione) r.push(`<div class="riga nota">${esc(c.versione)}</div>`);
   return `<div class="pc${c.pc === scelto ? " sel" : ""}" data-pc="${esc(c.pc)}">${r.join("")}</div>`;
 }
+/* (12 dic) Selettore della sede: con tanti PC le schede erano troppe. Si sceglie la sede e si
+   vedono solo i PC di quella sede (la sede è quella che il centrale ha aperta in quel momento).
+   La scelta si ricorda; "Tutte le sedi" mostra tutto come prima. */
+const TUTTE = "*";
+let sedeScelta = Q.get("sede") || localStorage.getItem("assistenzaSede") || "";
+const nomeSede = c => String(c.sede || "").replace(/\s*\(ultima giornata.*\)\s*$/, "").trim() || "(senza sede)";
+const chiaveSede = c => nomeSede(c).toLowerCase();
+function disegnaSelettoreSedi() {
+  const sel = $("sceltaSede");
+  const gruppi = new Map();
+  centrali.forEach(c => {
+    const k = chiaveSede(c);
+    if (!gruppi.has(k)) gruppi.set(k, { nome: nomeSede(c), pc: 0, accesi: 0, ultimo: 0 });
+    const g = gruppi.get(k);
+    g.pc++; if (statoDi(c).cl === "ok") g.accesi++;
+    g.ultimo = Math.max(g.ultimo, new Date(c.ultimo).getTime() || 0);
+  });
+  // in alto le sedi con un PC acceso, poi le altre dalla più recente
+  const lista = [...gruppi.entries()].sort((x, y) => (y[1].accesi > 0) - (x[1].accesi > 0) || y[1].ultimo - x[1].ultimo);
+  if (sedeScelta && sedeScelta !== TUTTE && !gruppi.has(sedeScelta)) lista.push([sedeScelta, { nome: sedeScelta + " (nessun PC adesso)", pc: 0, accesi: 0 }]);
+  const html = `<option value="">— scegli la sede —</option>` +
+    lista.map(([k, g]) => `<option value="${esc(k)}">${g.accesi ? "● " : ""}${esc(g.nome)} — ${g.pc === 1 ? "1 PC" : g.pc + " PC"}${g.accesi ? `, ${g.accesi === 1 ? "1 acceso" : g.accesi + " accesi"}` : ""}</option>`).join("") +
+    `<option value="${TUTTE}">Tutte le sedi (${centrali.length} PC)</option>`;
+  // mentre la tendina è aperta non la si ridisegna (si chiuderebbe in mano)
+  if (document.activeElement !== sel && sel.innerHTML !== html) sel.innerHTML = html;
+  sel.value = sedeScelta;
+}
 async function caricaCentrali() {
   try {
     centrali = await leggi("centrali?select=*&order=ultimo.desc");
     if (!centrali.length) { $("pcs").innerHTML = `<div class="vuoto">Nessun PC centrale si è ancora fatto sentire. Il primo segnale arriva un minuto dopo l'accensione, se il PC ha internet.</div>`; return; }
-    if (!scelto || !centrali.some(c => c.pc === scelto)) scelto = centrali[0].pc;
-    $("pcs").innerHTML = centrali.map(schedaPc).join("");
+    // aperta con ?pc=… e nessuna sede scelta: si sceglie la sede di quel PC
+    if (!sedeScelta && Q.get("pc")) { const c = centrali.find(x => x.pc === Q.get("pc")); if (c) sedeScelta = chiaveSede(c); }
+    disegnaSelettoreSedi();
+    const visibili = sedeScelta === TUTTE ? centrali : sedeScelta ? centrali.filter(c => chiaveSede(c) === sedeScelta) : [];
+    if (!visibili.length) {
+      scelto = null;
+      $("pcs").innerHTML = `<div class="vuoto">${sedeScelta ? "In questa sede adesso non c'è nessun PC centrale." : "Scegli la sede qui sopra per vedere i suoi PC."}</div>`;
+      $("dettaglio").hidden = true;
+      return;
+    }
+    if (!scelto || !visibili.some(c => c.pc === scelto)) scelto = visibili[0].pc;
+    $("pcs").innerHTML = visibili.map(schedaPc).join("");
     document.querySelectorAll(".pc").forEach(el => el.onclick = () => { scelto = el.dataset.pc; localStorage.setItem("assistenzaPc", scelto); caricaCentrali(); caricaRegistro(); });
     $("dettaglio").hidden = false;
   } catch (e) {
@@ -365,6 +403,13 @@ let attesaCerca = null;     // si cerca quando si smette di scrivere, non a ogni
 $("cercaCodice").oninput = () => { clearTimeout(attesaCerca); attesaCerca = setTimeout(disegnaStampe, 250); };
 $("giorno").onchange = () => { $("registro").innerHTML = `<div class="vuoto">Carico…</div>`; caricaRegistro(); };
 $("soloGravi").onchange = caricaRegistro;
+$("sceltaSede").onchange = async function () {
+  sedeScelta = this.value;
+  localStorage.setItem("assistenzaSede", sedeScelta);
+  this.blur();
+  $("registro").innerHTML = `<div class="vuoto">Carico…</div>`;
+  await caricaCentrali(); caricaRegistro();
+};
 $("bCopia").onclick = async function () {
   const c = centrali.find(x => x.pc === scelto);
   const t = (c ? `PC: ${c.nome_pc} · ${c.sede || ""} · ${c.versione || ""}\nStato: ${statoDi(c).testo}\n${JSON.stringify(c.stato)}\n\n` : "") + ultimoTesto;
