@@ -270,6 +270,27 @@ function Trova-Chrome {
 }
 
 # La stampa parte senza conferma sulla stampante PREDEFINITA: deve essere la DNP
+# (12 dic) Se non lo e', la si imposta da qui: si elencano le DNP/Mitsubishi installate, si
+# sceglie col numero e Fay Live la mette come predefinita. E' la stessa cosa di Impostazioni >
+# Stampanti e scanner > Imposta come predefinita (con la spunta "Consenti a Windows di gestire la
+# stampante predefinita" tolta): vale solo per questo utente di Windows, niente permesso da
+# amministratore, e si puo' sempre cambiare dalle Impostazioni. Se non riesce, restano le
+# istruzioni a mano di prima.
+function Imposta-Predefinita($stampante) {
+  try {
+    # come togliere la spunta "Consenti a Windows di gestire la stampante predefinita"
+    New-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Windows' -Name LegacyDefaultPrinterMode -Value 1 -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+  } catch { }
+  try { Invoke-CimMethod -InputObject $stampante -MethodName SetDefaultPrinter -ErrorAction Stop | Out-Null } catch { }
+  $ora = $null
+  try { $ora = Get-CimInstance Win32_Printer -Filter "Default=True" -ErrorAction Stop | Select-Object -First 1 } catch { }
+  if ($ora -and $ora.Name -eq $stampante.Name) { return $true }
+  # seconda strada, quella del pannello di controllo classico
+  try { & rundll32.exe printui.dll,PrintUIEntry /y /n "$($stampante.Name)" | Out-Null; Start-Sleep -Seconds 2 } catch { }
+  try { $ora = Get-CimInstance Win32_Printer -Filter "Default=True" -ErrorAction Stop | Select-Object -First 1 } catch { }
+  return [bool]($ora -and $ora.Name -eq $stampante.Name)
+}
+
 function Controlla-Stampante {
   $pred = $null
   try { $pred = Get-CimInstance Win32_Printer -Filter "Default=True" -ErrorAction Stop | Select-Object -First 1 } catch { }
@@ -277,6 +298,30 @@ function Controlla-Stampante {
   Write-Host ""
   if ($pred) { Attenzione "La stampante predefinita e' '$($pred.Name)', NON la DNP o la Mitsubishi: le foto andrebbero li' senza chiedere." }
   else       { Attenzione "Nessuna stampante predefinita: le foto non verrebbero stampate." }
+
+  $foto = @()
+  try { $foto = @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -match $NOME_STAMPANTE } | Sort-Object Name) } catch { }
+  if ($foto.Count) {
+    Write-Host ""
+    Info "Stampanti fotografiche installate su questo PC:"
+    for ($i = 0; $i -lt $foto.Count; $i++) {
+      $nota = if ($foto[$i].WorkOffline) { '   (risulta spenta o scollegata)' } else { '' }
+      Info "  $($i + 1) = $($foto[$i].Name)$nota"
+    }
+    Info "  0 = non cambiare niente"
+    while ($true) {
+      $r = "$(Read-Host "  Quale metto come predefinita? (numero)")".Trim()
+      if ($r -match '^\d+$') { $n = [int]$r; if ($n -ge 0 -and $n -le $foto.Count) { break } }
+    }
+    if ($n -gt 0) {
+      $scelta = $foto[$n - 1]
+      if (Imposta-Predefinita $scelta) { Ok "Stampante predefinita: $($scelta.Name)"; return $true }
+      Attenzione "Windows non ha accettato il cambio: va fatto a mano."
+    }
+  } else {
+    Attenzione "Nessuna DNP o Mitsubishi installata su questo PC: da qui non si puo' impostare."
+    Info "Controlla che sia accesa e collegata col cavo USB e che il suo programma (driver) sia installato."
+  }
   Info "Per sistemare: Impostazioni > Bluetooth e dispositivi > Stampanti e scanner > DNP o Mitsubishi > Imposta come predefinita"
   Info "(e prima togli la spunta a 'Consenti a Windows di gestire la stampante predefinita')."
   return (Chiedi-SN "Apro Fay Live lo stesso?")
