@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 12 dic 2026 – programma 12 dic 2026 n.3 – l'avviso del rullo doppio dice la sede – da pushare
+
+- **LAPTOP-20L2IMB1 avvisava «Rullo A del 2026-12-05: sul cloud c'è già un rullo A fatto da un'altra parte» senza dire la sede: sembrava il Christmas, invece era la sede «prova».**
+- Ora l'avviso dice anche la sede: «Rullo A (sede «prova», 2026-12-05): …». Cambia solo il testo dell'avviso; cosa si manda e cosa si blocca resta uguale.
+- Provato con un centrale di prova e un cloud finto che ha già un rullo A: l'avviso esce col nome della sede, nella pagina di stato e nella finestra nera.
+
 ### 12 dic 2026 – pagina 12 dic 2026 (2) – la fascia rossa "SENZA ORIGINALE" si può chiudere – da pushare
 
 - **Durante l'evento una foto (F-171) aveva il file rovinato sulla scheda: non si copiava, "Riprova adesso" non serviva e la fascia rossa restava per sempre.**

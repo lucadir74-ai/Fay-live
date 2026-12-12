@@ -1222,7 +1222,9 @@ async function inviaRullo(riga) {
     if (!conflittiRulli.has(riga.id)) {
       conflittiRulli.add(riga.id);
       const sv = tab("servizi").get(String(riga.servizio_id));
-      const msg = `⚠ Rullo ${riga.lettera} del ${sv ? sv.data_servizio : "?"}: sul cloud c'è già un rullo ${riga.lettera} fatto da un'altra parte. NON lo mando per non mescolarli.`;
+      const sd = sv ? tab("sedi").get(String(sv.sede_id)) : null;
+      const nomeSede = sd && sd.nome ? `sede «${sd.nome}», ` : "";
+      const msg = `⚠ Rullo ${riga.lettera} (${nomeSede}${sv ? sv.data_servizio : "?"}): sul cloud c'è già un rullo ${riga.lettera} fatto da un'altra parte. NON lo mando per non mescolarli.`;
       statoCloud.avvisi.push(msg); console.log("  " + msg);
     }
     return "conflitto";

@@ -1,9 +1,9 @@
 {
-    "versione":  2026121202,
-    "data":  "12 dic 2026 n.2",
-    "note":  "Assistenza: il centrale dichiara la sede della giornata su cui si e\u0027 lavorato per ultimo",
+    "versione":  2026121203,
+    "data":  "12 dic 2026 n.3",
+    "note":  "Avviso del rullo gia\u0027 presente sul cloud: ora dice anche il nome della sede",
     "file":  {
-                 "server.mjs":  "7110d7e1ae465c33480ab6438807a4da7a0eca2c60aae1c11135816538235feb",
+                 "server.mjs":  "72b10e72d7ee222a8b7878b249f927a694955cd2277eed4e03f59c8b038fd141",
                  "rete.ps1":  "0f4021c75ebbd393ad4a4a474d3c8bf7da22924efa1a286526c797ebf05b42e2",
                  "rete-admin.ps1":  "96feef6ac2e04940af075095418f02b613aefd379b48082b56f47cbdba27b8c4",
                  "aggiorna.ps1":  "12a1b99ca7a1d6f077e6d1c78c1ec4379d1f721320226813c9280c598e70da3b",
