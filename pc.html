@@ -1017,6 +1017,10 @@
 
 <dialog id="contiDlg" style="max-width:640px;width:92vw;margin:auto">
   <h3 id="contiTitolo" style="margin-bottom:6px"></h3>
+  <div id="contiVerso" style="display:flex;gap:8px;margin-bottom:10px">
+    <button id="contiSegna" style="flex:1">➕ Segna</button>
+    <button id="contiTogli" style="flex:1">➖ Togli (segnati per sbaglio)</button>
+  </div>
   <p id="contiHint" class="hint" style="margin-bottom:12px"></p>
   <div id="contiLista" style="display:flex;flex-direction:column;gap:8px;max-height:52vh;overflow-y:auto"></div>
   <div id="contiRapidi" style="display:flex;gap:8px;margin-top:10px">
@@ -1386,7 +1390,8 @@ function applicaCodaFoto(p){
    questo PC ha ancora in coda. Senza questa somma, un aggiornamento dal cloud arrivato
    prima che la coda si svuoti cancellava a video i numeri segnati offline. */
 function statsDaCloud(srv, r){
-  const s = {omaggi:r.omaggi||0, scarti:r.scarti||0, file_venduti:r.file_venduti||0};
+  // mai sotto zero, anche se il cloud ne avesse uno negativo (due PC che tolgono insieme)
+  const s = {omaggi:Math.max(0, r.omaggi||0), scarti:Math.max(0, r.scarti||0), file_venduti:Math.max(0, r.file_venduti||0)};
   for(const op of codaScritture){
     if(String(op.srv)!==String(srv) || op.L!==r.lettera) continue;
     if(op.k==="rullo") ["omaggi","scarti","file_venduti"].forEach(c=>{ if(op.val[c]!=null) s[c]=op.val[c]; });
@@ -5154,6 +5159,41 @@ async function annullaStat(perRullo, campo){
   renderTabs();
   toast("Annullato");
 }
+/* (12 dic) Togli omaggi/scarti segnati per sbaglio (finestra Omaggio/Scarto → «➖ Togli»).
+   Per ogni rullo si toglie al massimo quanto è segnato ADESSO (un aggiornamento da un'altra
+   postazione può averlo cambiato mentre la finestra era aperta). Sul cloud va un delta
+   negativo nella solita coda: niente attese, niente blocchi. Il messaggio ha «Annulla». */
+function togliStat(set, campo){
+  const perRullo = {}, tolte = [];
+  set.forEach(p=>{
+    const L = p.letter, st = state.rulloStats[L] || {};
+    const gia = perRullo[L] || 0;
+    if(gia < Math.max(0, st[campo]||0)){ perRullo[L] = gia + 1; tolte.push(p); }
+  });
+  const rulli = Object.keys(perRullo);
+  if(!rulli.length){ toast(campo==="omaggi" ? "Nessun omaggio da togliere" : "Nessuno scarto da togliere"); return; }
+  for(const L of rulli){
+    const n = perRullo[L];
+    const st = state.rulloStats[L] = state.rulloStats[L] || {omaggi:0, scarti:0, file_venduti:0};
+    st[campo] = Math.max(0, (st[campo]||0) - n);
+    if(sb && cloud.servizio) scrivi({k:"stat", srv:cloud.servizio.id, L, campo, delta:-n});
+  }
+  renderTabs();
+  const az = AZIONE_STAT[campo] || campo;
+  registraAzione(az + " tolto", tolte);
+  const tot = tolte.length;
+  const nome = campo==="omaggi" ? (tot===1?"omaggio tolto":"omaggi tolti") : (tot===1?"scarto tolto":"scarti tolti");
+  toastAnnulla(`${tot} ${nome} dal rullo ${rulli.sort().join(", ")}`, "Annulla", ()=>{
+    for(const L of rulli){
+      const st = state.rulloStats[L] = state.rulloStats[L] || {omaggi:0, scarti:0, file_venduti:0};
+      st[campo] = (st[campo]||0) + perRullo[L];
+      if(sb && cloud.servizio) scrivi({k:"stat", srv:cloud.servizio.id, L, campo, delta:perRullo[L]});
+    }
+    renderTabs();
+    registraAzione(az + " tolto annullato", tolte);
+    toast("Rimesso com'era");
+  });
+}
 $("selFile").onclick    = async ()=>{ const set=selSet(); await segnaStat(set,"file_venduti","vendute come file"); fineVendita(set); };
 /* CONTEGGI: omaggi, scarti e stampe da togliere passano da una finestra dove si sceglie
    foto per foto quante. Prima i tre tasti contavano subito UNA per ogni foto selezionata:
@@ -5168,28 +5208,78 @@ const CONTI_MODI = {
 };
 /* Omaggi, scarti e stampe tolte non possono superare le stampe della foto: prima si potevano
    segnare omaggi su foto mai stampate e il report mostrava nulle senza stampe. */
-function contiMax(p){ return p.prints||0; }
+/* (12 dic) TOGLI OMAGGI E SCARTI DAL PROGRAMMA. Prima un omaggio o uno scarto segnato per
+   sbaglio si toglieva solo con «Annulla» nei pochi secondi del messaggio, oppure a fine
+   serata correggendo il numero nel Report giornata. Ora la stessa finestra di Omaggio e
+   Scarto ha in cima «➕ Segna» / «➖ Togli»: si selezionano le foto, si apre Omaggio (o
+   Scarto), si passa a Togli e si sceglie quanti togliere.
+   Omaggi e scarti NON sono salvati foto per foto ma come numero del rullo: «Togli» quindi
+   abbassa il numero del rullo delle foto scelte, e non può andare sotto quelli segnati
+   (non si possono togliere 3 omaggi da un rullo che ne ha 2). Niente domanda di conferma:
+   come per Segna c'è il messaggio con «Annulla». La scrittura sul cloud passa dalla stessa
+   coda di Segna (si somma un numero negativo): con la linea giù si rimanda e non blocca. */
+function contiStat(L){ const st = state.rulloStats[L] || {}; return Math.max(0, st[conti.modo]||0); }
+// già scelti per lo stesso rullo nelle ALTRE righe (in Togli il tetto è per rullo, non per foto)
+function contiAltriRullo(p){ let t=0; conti.n.forEach((v,q)=>{ if(q!==p && q.letter===p.letter) t+=v; }); return t; }
+function contiMax(p){
+  if(conti.togli) return Math.max(0, contiStat(p.letter) - contiAltriRullo(p));
+  return p.prints||0;
+}
 function contiTot(){ let t=0; conti.n.forEach(v=>t+=v); return t; }
+function contiPuoTogliere(m){ return m==="omaggi" || m==="scarti"; }
+/* righe della finestra: in Segna solo le foto stampate; in Togli tutte (una foto con omaggio
+   può essere tornata a 0 stampe con «Togli stampa», e l'omaggio va tolto lo stesso) */
+function contiPrepara(){
+  const set = conti.tutte;
+  const lista = conti.togli ? set : set.filter(p=>(p.prints||0)>0);
+  conti.set = lista;
+  conti.n = new Map(lista.map(p=>[p, 0]));
+  if(lista.length===1){ const p = lista[0]; conti.n.set(p, Math.min(1, contiMax(p))); }   // una sola foto: già pronta
+  return lista;
+}
 /* Omaggio e Scarto si aprono dalla barra di selezione; Togli stampa (raro: stampa annullata)
    sta nel menù Altro della foto aperta e vale solo per quella. */
 function contiApri(modo, set){
   set = set || selSet();
   if(!set.length){ toast("Nessuna foto selezionata"); return; }
-  const lista = set.filter(p=>(p.prints||0)>0);     // solo le foto stampate
-  if(!lista.length){ toast(set.length===1 ? "Questa foto non risulta stampata" : "Queste foto non risultano stampate"); return; }
-  const escluse = set.length - lista.length;
-  if(escluse) toast(`${escluse} ${escluse===1?"foto non stampata è esclusa":"foto non stampate sono escluse"}`, 4000);
-  conti.set = lista; conti.modo = modo;
-  conti.n = new Map(lista.map(p=>[p, lista.length===1 ? 1 : 0]));   // una sola foto: già pronta
+  conti.modo = modo; conti.tutte = set; conti.togli = false;
+  let lista = contiPrepara();
+  if(!lista.length){
+    /* foto non stampate: per segnare non vanno bene, ma se sul loro rullo c'è qualcosa
+       da togliere la finestra si apre già su «Togli» invece di fermarsi */
+    if(contiPuoTogliere(modo) && set.some(p=>contiStat(p.letter)>0)){ conti.togli = true; lista = contiPrepara(); }
+    else { toast(set.length===1 ? "Questa foto non risulta stampata" : "Queste foto non risultano stampate"); return; }
+  }else{
+    const escluse = set.length - lista.length;
+    if(escluse) toast(`${escluse} ${escluse===1?"foto non stampata è esclusa":"foto non stampate sono escluse"}`, 4000);
+  }
   contiDisegna();
   $("contiDlg").showModal();
 }
+function contiCambiaVerso(togli){
+  if(!contiPuoTogliere(conti.modo) || conti.togli===togli) return;
+  conti.togli = togli;
+  contiPrepara();
+  contiDisegna();
+}
+$("contiSegna").onclick = ()=> contiCambiaVerso(false);
+$("contiTogli").onclick = ()=> contiCambiaVerso(true);
 function contiDisegna(){
   const m = CONTI_MODI[conti.modo];
-  $("contiTitolo").textContent = m.titolo + (conti.set.length>1 ? " — " + conti.set.length + " foto" : "");
-  $("contiHint").textContent   = m.hint;
-  $("contiRapidi").style.display = conti.n.size>1 ? "flex" : "none";
+  const parola = conti.modo==="omaggi" ? ["omaggio","omaggi"] : ["scarto","scarti"];
+  $("contiVerso").style.display = contiPuoTogliere(conti.modo) ? "flex" : "none";
+  $("contiSegna").classList.toggle("primary", !conti.togli);
+  $("contiTogli").classList.toggle("primary", !!conti.togli);
+  $("contiTitolo").textContent = (conti.togli ? (conti.modo==="omaggi" ? "➖ Togli omaggi" : "➖ Togli scarti") : m.titolo)
+                               + (conti.set.length>1 ? " — " + conti.set.length + " foto" : "");
+  if(conti.togli){
+    const rulli = [...new Set(conti.set.map(p=>p.letter))].sort();
+    const quanti = rulli.map(L=>{ const n = contiStat(L); return `rullo ${L}: ${n} ${n===1?parola[0]:parola[1]}`; }).join(" · ");
+    $("contiHint").textContent = `Quanti ${parola[1]} segnati per sbaglio vuoi togliere? Segnati finora: ${quanti}.`;
+  }else $("contiHint").textContent = m.hint;
+  $("contiRapidi").style.display = (conti.n.size>1 && !conti.togli) ? "flex" : "none";
   const box = $("contiLista"); box.innerHTML = "";
+  const aggiorna = [];
   conti.n.forEach((v,p)=>{
     const riga = document.createElement("div");
     riga.style.cssText = "display:flex;align-items:center;gap:12px;padding:6px;border:1px solid var(--line);border-radius:10px";
@@ -5201,25 +5291,32 @@ function contiDisegna(){
     nome.appendChild(cod);
     {
       const s = document.createElement("div"); s.className = "hint";
-      s.textContent = `stampata ${p.prints} ${p.prints===1?"volta":"volte"}`;
+      s.textContent = `${conti.togli ? "rullo " + p.letter + " · " : ""}stampata ${p.prints||0} ${p.prints===1?"volta":"volte"}`;
       nome.appendChild(s);
     }
     const meno = document.createElement("button"); meno.textContent = "−";
     const num  = document.createElement("span");  num.style.cssText = "min-width:28px;text-align:center;font-size:18px;font-weight:700";
     const piu  = document.createElement("button"); piu.textContent = "+";
     const agg = ()=>{ const x=conti.n.get(p); num.textContent = x; num.style.color = x ? "var(--accent)" : "var(--muted)";
-                      meno.disabled = x<=0; piu.disabled = x>=contiMax(p); contiTasto(); };
-    meno.onclick = ()=>{ conti.n.set(p, Math.max(0, conti.n.get(p)-1)); agg(); };
-    piu.onclick  = ()=>{ conti.n.set(p, Math.min(contiMax(p), conti.n.get(p)+1)); agg(); };
+                      meno.disabled = x<=0; piu.disabled = x>=contiMax(p); };
+    aggiorna.push(agg);
+    // in Togli il tetto è del rullo: cambiando una riga cambia il «+» delle altre dello stesso rullo
+    const tutte = ()=>{ aggiorna.forEach(f=>f()); contiTasto(); };
+    meno.onclick = ()=>{ conti.n.set(p, Math.max(0, conti.n.get(p)-1)); tutte(); };
+    piu.onclick  = ()=>{ conti.n.set(p, Math.min(contiMax(p), conti.n.get(p)+1)); tutte(); };
     riga.append(img, nome, meno, num, piu); box.appendChild(riga);
-    agg();
   });
+  aggiorna.forEach(f=>f());
   contiTasto();
 }
 function contiTasto(){
   if(!conti.modo) return;
   const t = contiTot();
-  $("contiOk").textContent = t ? CONTI_MODI[conti.modo].tasto(t) : "Conferma";
+  if(conti.togli){
+    const nulla = !conti.set.some(p=>contiStat(p.letter)>0);
+    const parola = conti.modo==="omaggi" ? (t===1?"omaggio":"omaggi") : (t===1?"scarto":"scarti");
+    $("contiOk").textContent = t ? `Togli ${t} ${parola}` : (nulla ? "Niente da togliere" : "Conferma");
+  }else $("contiOk").textContent = t ? CONTI_MODI[conti.modo].tasto(t) : "Conferma";
   $("contiOk").disabled = !t;
 }
 $("selOmaggi").onclick = ()=> contiApri("omaggi");
@@ -5251,6 +5348,7 @@ $("contiOk").onclick = async ()=>{
   $("contiDlg").close();
   const ripetute = [];
   scelte.forEach(([p,v])=>{ for(let i=0;i<v;i++) ripetute.push(p); });
+  if(conti.togli){ togliStat(ripetute, conti.modo); return; }
   if(conti.modo==="omaggi") await segnaStat(ripetute,"omaggi","in omaggio");
   else                      await segnaStat(ripetute,"scarti","segnate come scarto");
 };
@@ -9954,7 +10052,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "11 dic 2026 (2)";
+const VERSIONE = "12 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

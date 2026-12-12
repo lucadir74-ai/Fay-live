@@ -34,6 +34,15 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 12 dic 2026 – pagina 12 dic 2026 (1) – togliere omaggi e scarti dal programma – da provare
+
+- **Un omaggio o uno scarto segnato per sbaglio si toglieva solo con «Annulla» nei pochi secondi del messaggio, oppure a fine serata dal Report giornata.**
+- Ora la finestra di 🎁 Omaggio e 🗑 Scarto ha in cima due tasti: «➕ Segna» (come prima) e «➖ Togli (segnati per sbaglio)». Si selezionano le foto, si apre Omaggio (o Scarto), si preme Togli, si sceglie quanti e si conferma. Il messaggio ha «Annulla» per rimettere com'era. Nessuna domanda di conferma.
+- Omaggi e scarti sono un numero per rullo: Togli abbassa il numero del rullo e non può togliere più di quelli segnati (la finestra mostra «Segnati finora: rullo A: 2 omaggi»). Se nel frattempo un'altra postazione ne ha già tolto uno, non si va sotto zero.
+- Su una foto non stampata con un omaggio sul suo rullo la finestra si apre già su Togli. La scrittura passa dalla solita coda: con il cavo staccato si salva su quel PC e parte appena torna (provato: finestra chiusa in 4 millesimi).
+- Pagina di assistenza: nuove righe «omaggio TOLTO» / «scarto TOLTO» (e «tolto e RIMESSO» se si preme Annulla).
+- Da provare: segnare un omaggio, riselezionare la foto, Omaggio → Togli → conferma; il numero in cima al rullo e nel Report giornata deve scendere di uno.
+
 ### 12 dic 2026 – programma n.1 (2026121201) – stampante predefinita impostata da Fay Live – da provare
 
 - **All'avvio compariva l'avviso giallo «Nessuna stampante predefinita: le foto non verrebbero stampate» e bisognava andare a mano nelle Impostazioni di Windows.**
