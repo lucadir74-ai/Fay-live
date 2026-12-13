@@ -93,6 +93,9 @@
   #origKoRetry{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:700}
   #lbLoading{position:absolute;top:62px;left:14px;display:none;align-items:center;gap:8px;background:rgba(11,14,20,.85);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:13px;color:var(--muted);z-index:2}
   #lbLoading.show{display:flex}
+  /* (13 dic) foto precedente ancora sullo schermo mentre si apre la nuova: dopo 0,15 s si spegne */
+  #lbCanvas{transition:opacity 0s}
+  #lbCanvas.vecchia{opacity:.1;transition:opacity .1s linear .15s}
   #lbLoading::before{content:"";width:11px;height:11px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .7s linear infinite}
   @keyframes spin{to{transform:rotate(360deg)}}
   .ltab{display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:9px;background:var(--surface2);border:1px solid var(--line);cursor:pointer;white-space:nowrap;font-weight:600}
@@ -7028,6 +7031,18 @@ async function paintLightbox(){
   }
   const c=$("lbCanvas"), ctx=c.getContext("2d");
 
+  /* FOTO GIUSTA O NIENTE (13 dic). Alla Romanina, con la pagina del centrale molto occupata,
+     aprendo una foto restava sullo schermo per 15 s quella aperta prima, con in alto il codice
+     della nuova: si rischiava di vendere la foto sbagliata. Ora, finché la nuova non è
+     disegnata, la vecchia si spegne (dopo 0,15 s, così scorrendo con le frecce non lampeggia)
+     e la scritta dice quale foto si sta caricando. Cambia solo cosa si vede: stampa e dati
+     usano sempre la foto scelta, come prima. */
+  const lbLoad = $("lbLoading");
+  c.classList.add("vecchia");
+  lbLoad.textContent = "Carico " + p.code + "…";
+  lbLoad.classList.add("show");
+  const disegnata = ()=>{ c.classList.remove("vecchia"); lbLoad.textContent = "Carico la versione nitida…"; };
+
   // 1) subito la miniatura ingrandita (sfocata ma istantanea)
   if(p.thumb){
     try{
@@ -7038,16 +7053,18 @@ async function paintLightbox(){
       ctx.imageSmoothingEnabled=true;
       drawAdjusted(ctx,t,0,0,c.width,c.height,p);
       drawCodeBadge(ctx,c.width,c.height,p.code,statusOf(p));
+      disegnata();
     }catch(_){}
   }else{
     c.width=800; c.height=600;
     ctx.fillStyle="#111624"; ctx.fillRect(0,0,c.width,c.height);
     ctx.fillStyle="#8A94A8"; ctx.font="500 24px 'Segoe UI',sans-serif";
     ctx.textAlign="center"; ctx.fillText("Carico "+p.code+"…", c.width/2, c.height/2); ctx.textAlign="left";
+    disegnata();
   }
 
   // 2) poi la versione nitida (con un secondo tentativo automatico)
-  $("lbLoading").classList.add("show");
+  lbLoad.classList.add("show");
   try{
     let bmp;
     try{ bmp=await getBig(p); }
@@ -7062,12 +7079,13 @@ async function paintLightbox(){
     aggiornaTastoMigliora();
     drawAdjusted(ctx,bmp,0,0,c.width,c.height,p);
     drawCodeBadge(ctx,c.width,c.height,p.code,statusOf(p));
+    disegnata();
   }catch(err){
     if(my!==lbSeq) return;
     toast(friendlyErr(err, p.code));
     console.error("lightbox", p.code, err);
   }finally{
-    if(my===lbSeq) $("lbLoading").classList.remove("show");
+    if(my===lbSeq){ lbLoad.classList.remove("show"); lbLoad.textContent = "Carico la versione nitida…"; }
   }
   const nx=list[state.lightboxIdx+1]; if(nx) getBig(nx).catch(()=>{});
 }
@@ -10055,7 +10073,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "12 dic 2026 (2)";
+const VERSIONE = "13 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
@@ -10225,8 +10243,27 @@ try{
     return quando + " · pagina occupata nell'ultimo minuto: al massimo " + (o.max/1000).toFixed(1) + " s di fila, " + (o.tot/1000).toFixed(1) + " s in tutto" +
       " · finestra " + (document.hidden ? "NASCOSTA o ridotta a icona" : "visibile") +
       " · processori " + (navigator.hardwareConcurrency || "?") + (navigator.deviceMemory ? ", memoria " + navigator.deviceMemory + " GB" : "") +
-      " · foto nella giornata " + ((state && state.photos && state.photos.length) || 0);
+      " · foto nella giornata " + ((state && state.photos && state.photos.length) || 0) +
+      fotografiaPagina();
   };
+  /* COSA STAVA FACENDO LA PAGINA (13 dic). Alla Romanina la pagina è rimasta occupata 47 s su 60
+     ma il registro non diceva perché. Ora l'avviso porta anche: memoria usata dalla pagina, da
+     quanto è aperta, import in corso, foto grandi tenute in memoria, code delle anteprime e
+     delle scritture, monitor cliente e visualizzatore. Solo lettura: non cambia niente. */
+  function fotografiaPagina(){
+    const v = [];
+    const prova = (f)=>{ try{ const x = f(); if(x) v.push(x); }catch(_){} };
+    prova(()=>{ const m = performance.memory; return m ? "memoria pagina " + Math.round(m.usedJSHeapSize/1048576) + " MB (su " + Math.round(m.jsHeapSizeLimit/1048576) + ")" : ""; });
+    prova(()=>"pagina aperta da " + Math.round(performance.now()/60000) + " min");
+    prova(()=>"import " + (importInCorso ? "IN CORSO" : "fermo"));
+    prova(()=>"foto grandi in memoria " + bigCache.size + (bigInCorso.size ? " (+" + bigInCorso.size + " in preparazione)" : ""));
+    prova(()=>"anteprime in memoria " + state.photos.filter(x=>x.preview).length);
+    prova(()=>"coda miniature " + (thumbQueue.length + thumbActive) + ", coda grandi " + (bigQueue.length + bigActive));
+    prova(()=>"scritture in coda " + codaScritture.length);
+    prova(()=>{ const M = state.monitor; return "monitor cliente " + (M && M.win && !M.win.closed ? "APERTO (" + M.mode + ")" : "chiuso"); });
+    prova(()=>"visualizzatore " + ($("lightbox").classList.contains("open") ? "APERTO su " + ((fotoAperta()||{}).code || "?") : "chiuso"));
+    return v.length ? " · " + v.join(" · ") : "";
+  }
   const problemaPerRegistro = ()=>({cosa: problemaCosa, lento: problemaLento || undefined, da: problemaDa, a: Date.now()});
   window.addEventListener("pagehide", ()=>{
     if(!problemaDa) return;

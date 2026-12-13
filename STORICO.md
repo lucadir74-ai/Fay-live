@@ -34,6 +34,15 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 13 dic 2026 – pagina 13 dic 2026 (1) – foto aperta: mai la vecchia al posto della nuova, e il registro dice cosa faceva la pagina – da provare
+
+- **Alla Romanina (FayA5, ore 12:03) aprendo una foto restava sullo schermo per circa 15 s quella aperta prima, con in alto il codice della nuova, poi per qualche secondo era sgranata. Alle 12:08 è stata chiusa la finestra nera e riaperto Fay Live: si è sistemato.**
+- Dal registro: il programma (finestra nera) rispondeva bene, nessuna riga LENTO o BLOCCATO. Era la PAGINA in Chrome a essere occupata: 47 s su 60 nell'ultimo minuto, fino a 7,7 s di fila, con 537 foto. Il registro però non diceva perché.
+- **Correzione 1:** aprendo una foto, se la nuova non è ancora pronta dopo 0,15 s la vecchia si spegne e compare «Carico C-xxx…». Scorrendo con le frecce non lampeggia. Cambia solo cosa si vede: stampa e dati usano sempre la foto scelta.
+- **Correzione 2:** l'avviso «pagina in attesa» nel registro (e nella pagina di assistenza) porta anche: memoria usata dalla pagina, da quanti minuti è aperta, import in corso, foto grandi in memoria, code delle anteprime e delle scritture, monitor cliente e visualizzatore aperti. Solo lettura: non cambia niente.
+- Se ricapita: sul centrale premere **F5** sulla pagina, senza chiudere la finestra nera (chiudendola le postazioni restano scollegate per qualche secondo). Si perdono solo correzioni di luce o ritocchi non ancora stampati, come col riavvio.
+- Provato con un centrale di prova: con la pagina rallentata apposta la foto vecchia si spegne, la scritta dice il codice giusto e poi compare la foto nuova; le nuove voci del registro escono tutte.
+
 ### 12 dic 2026 – programma 12 dic 2026 n.3 – l'avviso del rullo doppio dice la sede – da pushare
 
 - **LAPTOP-20L2IMB1 avvisava «Rullo A del 2026-12-05: sul cloud c'è già un rullo A fatto da un'altra parte» senza dire la sede: sembrava il Christmas, invece era la sede «prova».**
