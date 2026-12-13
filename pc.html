@@ -5490,11 +5490,34 @@ function openCompare(){
     /* Il clic sulla foto la APRE in grande: toglierla dal gruppo per sbaglio, davanti
        al cliente, era l'errore più facile da fare. Si toglie solo con la X. */
     d.onclick=()=>{ openLightboxList(selSet(), Math.max(0, selSet().findIndex(q=>q.id===p.id))); };
-    x.onclick=(ev)=>{ ev.stopPropagation(); toggleSel(p); paintVisible(); openCompare(); };
+    x.onclick=(ev)=>{ ev.stopPropagation(); toggleSel(p); paintVisible(); togliDalMonitor(p); openCompare(); };
     g.append(d);
   });
   $("compare").classList.add("open");
   aggiornaTastiQr();
+}
+/* (13 dic) TOLTA DALLA VISTA INSIEME = TOLTA ANCHE DAL MONITOR. Prima il monitor restava
+   fermo sulle foto del momento in cui le avevi mandate: togliendone una con la X, il
+   cliente continuava a vederla. Ora, se quella foto è sul monitor, sparisce anche lì e le
+   altre si ridispongono. Tolta l'ultima, riparte lo slideshow. Non aggiunge mai foto:
+   se il monitor mostra altro (slideshow o un altro gruppo senza quella foto) non cambia niente. */
+function togliDalMonitor(p){
+  const M=state.monitor;
+  if(!M.win || M.win.closed) return;
+  if(M.mode==="mosaic" && M._staticSet && M._staticSet.some(q=>q.id===p.id)){
+    const resto = M._staticSet.filter(q=>q.id!==p.id);
+    if(!resto.length){ backToSlideshow(); toast("Nessuna foto rimasta: slideshow ripreso"); return; }
+    M._staticSet = resto;
+    aggiornaEtichettaMonitor();
+    drawTilePage(resto, "mosaic", false);
+  }else if(M.mode==="present" && M.present && M.present.some(q=>q.id===p.id)){
+    const resto = M.present.filter(q=>q.id!==p.id);
+    if(!resto.length){ backToSlideshow(); toast("Nessuna foto rimasta: slideshow ripreso"); return; }
+    M.present = resto;
+    M.pIdx = Math.min(M.pIdx||0, resto.length-1);
+    aggiornaEtichettaMonitor();
+    paintMonitorPhoto(resto[M.pIdx], true);
+  }
 }
 function closeCompare(){
   $("compare").classList.remove("open");
@@ -7665,6 +7688,8 @@ async function drawTilePage(page, expectMode, withInfo){
   // 2) nel frattempo la pagina può essere stata superata (cambio modo, monitor chiuso):
   //    in quel caso non si tocca lo schermo, così non resta mai una pagina a metà
   if(!M.win || M.win.closed || M.mode!==expectMode) return;
+  // gruppo fisso cambiato nel frattempo (foto tolta dalla vista insieme): vince l'ultimo
+  if(expectMode==="mosaic" && page!==M._staticSet) return;
   if(!bmps.some(Boolean)) return;
   const [cols,rows] = layoutFor(page.length);
   const cw=M.canvas.width, ch=M.canvas.height;
@@ -10073,7 +10098,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "13 dic 2026 (1)";
+const VERSIONE = "13 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

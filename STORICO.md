@@ -34,6 +34,13 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 13 dic 2026 – pagina 13 dic 2026 (2) – togliendo una foto dalla vista insieme sparisce anche dal monitor – da provare
+
+- **Mandate sul monitor le foto della vista insieme, togliendone una con la X il cliente continuava a vederla sul monitor.** Prima bisognava ripremere «Mostra sul monitor».
+- Ora la foto tolta sparisce anche dal monitor e le altre si ridispongono da sole. Tolta l'ultima, il monitor torna allo slideshow.
+- Non aggiunge mai foto al monitor: se il monitor mostra lo slideshow o un altro gruppo senza quella foto, non cambia niente. Togliere la selezione dalla griglia (non dalla vista insieme) resta come prima.
+- Provato in Chrome con un monitor finto: 3 foto → tolta la seconda → sul monitor restano la prima e la terza (anche la scritta in basso si aggiorna) → tolte le altre → slideshow.
+
 ### 13 dic 2026 – pagina 13 dic 2026 (1) – foto aperta: mai la vecchia al posto della nuova, e il registro dice cosa faceva la pagina – da provare
 
 - **Alla Romanina (FayA5, ore 12:03) aprendo una foto restava sullo schermo per circa 15 s quella aperta prima, con in alto il codice della nuova, poi per qualche secondo era sgranata. Alle 12:08 è stata chiusa la finestra nera e riaperto Fay Live: si è sistemato.**
