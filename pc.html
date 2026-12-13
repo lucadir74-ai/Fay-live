@@ -9294,12 +9294,15 @@ function testoQrFrameTurni(){
     om: som("omaggi"), sc: som("scarti"), fi: som("file"),
     ve: L.reduce((s,k)=> s + venduteRullo(righe[k]), 0) + altri
   };
-  const k = contiSede(null, true);
+  // il prezzo va nel QR SOLO se la sede ha i conti accesi nelle impostazioni (es. Christmas):
+  // altrimenti resta vuoto e Frame Turni non fa il confronto incasso (niente 6 € di riserva)
+  const k = contiSede(null);
+  const prezzo = k ? k.prezzo : null;
   const d = new Date(), p2 = x => String(x).padStart(2, "0");
   const t = d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())+"T"+p2(d.getHours())+":"+p2(d.getMinutes());
   const testo = "FAYLIVE1;d=" + cloud.servizio.data_servizio + ";st=" + n.st + ";om=" + n.om + ";sc=" + n.sc +
-    ";fi=" + n.fi + ";ve=" + n.ve + ";pr=" + k.prezzo + ";t=" + t + ";s=" + String(cloud.sede ? cloud.sede.nome : "").replace(/;/g, ",").slice(0, 80);
-  return {testo, n, prezzo: k.prezzo};
+    ";fi=" + n.fi + ";ve=" + n.ve + ";pr=" + (prezzo == null ? "" : prezzo) + ";t=" + t + ";s=" + String(cloud.sede ? cloud.sede.nome : "").replace(/;/g, ",").slice(0, 80);
+  return {testo, n, prezzo};
 }
 $("statsQr").onclick = ()=>{
   if(!cloud.servizio){ toast("Apri prima una giornata"); return; }
@@ -9309,7 +9312,7 @@ $("statsQr").onclick = ()=>{
   c.style.cssText = "width:min(360px,70vw);height:auto;image-rendering:pixelated;border-radius:8px";
   $("statsQrBox").innerHTML = ""; $("statsQrBox").appendChild(c);
   $("statsQrWhen").textContent = (cloud.sede ? cloud.sede.nome : "—") + " — " + cloud.servizio.data_servizio;
-  $("statsQrNum").innerHTML = `Stampe <b>${q.n.st}</b> · omaggi <b>${q.n.om}</b> · scarti <b>${q.n.sc}</b> · file <b>${q.n.fi}</b> · vendute <b>${q.n.ve}</b> · prezzo ${euro(q.prezzo)}`;
+  $("statsQrNum").innerHTML = `Stampe <b>${q.n.st}</b> · omaggi <b>${q.n.om}</b> · scarti <b>${q.n.sc}</b> · file <b>${q.n.fi}</b> · vendute <b>${q.n.ve}</b> · prezzo ${q.prezzo == null ? "non impostato (conti spenti per questa sede)" : euro(q.prezzo)}`;
   $("statsQrDlg").showModal();
 };
 $("statsQrClose").onclick = ()=> $("statsQrDlg").close();
@@ -10156,7 +10159,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "13 dic 2026 (3)";
+const VERSIONE = "13 dic 2026 (4)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
