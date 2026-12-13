@@ -34,6 +34,15 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 13 dic 2026 – pagina 13 dic 2026 (3) – zoom col touchpad sulla foto aperta – da provare
+
+- **Sulla foto aperta in grande non si poteva ingrandire** (solo dentro Ritocco), e alle postazioni non si usa il mouse.
+- Ora, col touchpad del portatile: **due dita che si allargano** ingrandiscono nel punto dove sono le dita (fino a 6 volte), **due dita che si stringono** rimpiccioliscono, **due dita che scorrono** spostano la foto ingrandita.
+- **Un tocco** sulla foto ingrandita la rimette intera (non chiude); un tocco sulla foto intera la chiude, come prima. Passando a un'altra foto si riparte intera.
+- Cambia solo cosa vedi sul PC: monitor cliente, stampa, taglio e ritocco non cambiano (entrando in taglio o ritocco la foto torna intera; il ritocco ha già il suo zoom).
+- Prima il pizzico sul touchpad ingrandiva tutta la pagina di Fay Live: con la foto aperta ora ingrandisce solo la foto.
+- Provato in Chrome simulando il touchpad: ingrandisce, si sposta senza uscire dallo schermo, il tocco la rimette intera, la foto dopo parte intera, a foto intera il tocco chiude.
+
 ### 13 dic 2026 – pagina 13 dic 2026 (2) – togliendo una foto dalla vista insieme sparisce anche dal monitor – da provare
 
 - **Mandate sul monitor le foto della vista insieme, togliendone una con la X il cliente continuava a vederla sul monitor.** Prima bisognava ripremere «Mostra sul monitor».
