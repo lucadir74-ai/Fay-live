@@ -2294,7 +2294,7 @@ $("restoreInput").onchange = async e=>{
       const c=document.createElement("canvas"); c.width=bmp.width; c.height=bmp.height;
       c.getContext("2d").drawImage(bmp,0,0); bmp.close();
       const prevBlob=await toBlobAsync(c,0.85);
-      p.preview=prevBlob; thumbCache.set(ckey(p.code), prevBlob);
+      p.preview=prevBlob; thumbCache.set(ckey(p), prevBlob);
       if(!p.thumb){ try{ p.thumb=await blobToThumb(prevBlob); }catch(_){} }
       // ricarica sul cloud mantenendo lo stesso codice/riga
       const srvR = srvSicuro(p);
@@ -3574,7 +3574,7 @@ async function processBatchInterno(batch){
       const c=document.createElement("canvas"); c.width=bmp.width; c.height=bmp.height;
       c.getContext("2d").drawImage(bmp,0,0); bmp.close();
       p.preview = await toBlobAsync(c, 0.85);
-      thumbCache.set(ckey(p.code), p.preview);
+      thumbCache.set(ckey(p), p.preview);
       // MINIATURA per la griglia: ricavata dalla grande già decodificata, senza rileggere il file.
       // ~25 KB invece di ~110: è questa che fa comparire le foto sui tablet.
       const km = Math.min(1, MINI/Math.max(c.width, c.height));
@@ -3583,7 +3583,7 @@ async function processBatchInterno(batch){
       m.height = Math.max(1, Math.round(c.height*km));
       m.getContext("2d").drawImage(c, 0, 0, m.width, m.height);
       p.mini = await toBlobAsync(m, 0.72);
-      thumbCache.set(mkey(p.code), p.mini);   // così anche il PC che importa ricarica da disco
+      thumbCache.set(mkey(p), p.mini);   // così anche il PC che importa ricarica da disco
     }catch(err){ console.warn("anteprima", p.code, err); }
     // sincronizzazione cloud NON bloccante: va in coda parallela, l'import prosegue
     queueThumbSync(p);
@@ -8042,7 +8042,7 @@ async function rigeneraAnteprime(set){
       const c = document.createElement("canvas"); c.width=bmp.width; c.height=bmp.height;
       c.getContext("2d").drawImage(bmp,0,0); bmp.close();
       const prevBlob = await toBlobAsync(c, 0.85);
-      p.preview = prevBlob; thumbCache.set(ckey(p.code), prevBlob);
+      p.preview = prevBlob; thumbCache.set(ckey(p), prevBlob);
       const ap = pathAnteprima(p, srvR);
       const up = await conScadenza(sb.storage.from("anteprime").upload(ap, prevBlob, {contentType:"image/jpeg", upsert:true}), 60000, p.code);
       if(up.error) throw up.error;
@@ -8124,26 +8124,42 @@ function srvSicuro(p){
   if(!p.srvId || !cloud.servizio) return null;
   return p.srvId === cloud.servizio.id ? p.srvId : null;        // e' di un'altra giornata: non tocco nulla
 }
-function ckey(code){ return (cloud.servizio? cloud.servizio.id : "nosrv") + "|" + code; }
+/* (19 dic) FOTO DI UN'ALTRA SEDE E DI UN ALTRO GIORNO SOTTO IL CODICE GIUSTO (Kolbe, postazione).
+   La chiave dell'anteprima salvata su questo PC era «giornata APERTA ADESSO + codice», calcolata
+   DOPO aver aspettato l'immagine. Se nel frattempo si cambiava sede o giornata (per esempio
+   riaprendo il portatile ancora sulla Romanina di domenica e passando a Kolbe), l'immagine della
+   Romanina veniva salvata sotto «Kolbe di oggi + stesso codice»: da quel momento, su quella
+   postazione, quel codice mostrava la foto sbagliata, anche dopo aver ricaricato la pagina.
+   Ora la chiave usa SEMPRE la giornata della FOTO (p.srvId, fissata quando la foto nasce). */
+function ckey(p){
+  const srv = (p && p.srvId) ? p.srvId : null;
+  if(!srv) return null;                       // foto senza giornata: niente memoria su disco
+  return srv + "|" + p.code;
+}
 /* Slot separato per la MINIATURA della griglia (~25 KB). Prima non veniva mai messa in
    cache — solo la grande da 1280 — quindi a ogni aggiornamento della pagina la griglia
    si riscaricava tutta dal cloud: con 1300 foto sono una trentina di MB di hotspot
    buttati. Chiave distinta perché p.preview deve restare la GRANDE: usare la miniatura
    al suo posto farebbe stampare ed esportare in bassa qualità. */
-function mkey(code){ return ckey(code) + "|mini"; }
+function mkey(p){ const k = ckey(p); return k ? k + "|mini" : null; }
 
+/* (19 dic) La memoria delle anteprime ha un nome nuovo: quella vecchia, su una postazione di
+   Kolbe, conteneva già foto della Romanina salvate sotto codici di Kolbe (vedi ckey). Non si
+   può sapere quali voci siano sbagliate, quindi si butta tutta, una volta: le anteprime si
+   riprendono dal PC centrale via cavo (o si rifanno dagli originali sul disco). */
+try{ indexedDB.deleteDatabase("faylive-thumbs"); }catch(_){}
 const thumbCache = {
   db:null,
   open(){ return this.db? Promise.resolve(this.db) : new Promise((res,rej)=>{
-    const r=indexedDB.open("faylive-thumbs",1);
+    const r=indexedDB.open("faylive-anteprime-2",1);
     r.onupgradeneeded=()=>r.result.createObjectStore("t");
     r.onsuccess=()=>{ this.db=r.result; res(this.db); };
     r.onerror=()=>rej(r.error);
   });},
-  async get(k){ try{ const db=await this.open(); return await new Promise((res,rej)=>{
+  async get(k){ if(!k) return null; try{ const db=await this.open(); return await new Promise((res,rej)=>{
     const t=db.transaction("t").objectStore("t").get(k); t.onsuccess=()=>res(t.result); t.onerror=()=>rej(t.error);
   }); }catch(_){ return null; } },
-  async set(k,v){ try{ const db=await this.open(); return await new Promise((res,rej)=>{
+  async set(k,v){ if(!k || !v) return; try{ const db=await this.open(); return await new Promise((res,rej)=>{
     const t=db.transaction("t","readwrite").objectStore("t").put(v,k); t.onsuccess=()=>res(); t.onerror=()=>rej(t.error);
   }); }catch(_){ } },
   async clear(){ try{ const db=await this.open(); return await new Promise((res,rej)=>{
@@ -9897,7 +9913,13 @@ async function leggiTutte(fabbricaQuery){
 // carica dal cloud i rulli e le foto della GIORNATA corrente (filtra per i rulli di questo servizio)
 async function loadServizioFoto(){
   if(!sb || !cloud.servizio) return;
-  const {data:rulli} = await sb.from("rulli").select("*").eq("servizio_id",cloud.servizio.id);
+  /* (19 dic) Se mentre si legge si passa a un'altra sede o giornata, quello che arriva è
+     della giornata di PRIMA: si butta, invece di metterlo nella griglia di quella nuova
+     segnato come suo (era l'altra strada per vedere a Kolbe una foto della Romanina). */
+  const svPartenza = cloud.servizio;
+  const cambiata = ()=> cloud.servizio !== svPartenza;
+  const {data:rulli} = await sb.from("rulli").select("*").eq("servizio_id",svPartenza.id);
+  if(cambiata()) return;
   (rulli||[]).forEach(r=>{ cloud.rulli[r.lettera]={id:r.id, ultimo_num:r.ultimo_num};
     if(r.descrizione) state.letterDesc[r.lettera]=r.descrizione;
     state.rulloStats[r.lettera]=statsDaCloud(cloud.servizio.id, r);
@@ -9916,6 +9938,7 @@ async function loadServizioFoto(){
     console.warn("loadServizioFoto", err);
     toast("Cloud lento o non raggiungibile: alcune foto potrebbero mancare, usa Aggiorna");
   }
+  if(cambiata()) return;
   for(const f of (foto||[])){
     if(state.byCode.has(f.codice)) continue;
     const r=rulliById[f.rullo_id]; if(!r) continue;
@@ -9999,10 +10022,15 @@ let syncing=false;
 async function pullNuoveFoto(manuale){
   if(!sb || !cloud.servizio || syncing) return 0;
   syncing=true;
+  /* (19 dic) Il controllo parte su UNA giornata: se durante l'attesa si cambia sede o
+     giornata, si smette subito, senza toccare la griglia della giornata nuova. */
+  const srvPartenza = String(cloud.servizio.id);
+  const cambiata = ()=> !cloud.servizio || String(cloud.servizio.id) !== srvPartenza;
   try{
     const {data:rulli, error} = await sb.from("rulli")
-      .select("id,lettera,ultimo_num,descrizione,omaggi,scarti,file_venduti").eq("servizio_id", cloud.servizio.id);
+      .select("id,lettera,ultimo_num,descrizione,omaggi,scarti,file_venduti").eq("servizio_id", srvPartenza);
     if(error) throw error;
+    if(cambiata()) return 0;
     /* Rulli spariti dal cloud (giornata o rullo svuotati da un'altra postazione): finora
        restavano a video qui, perché la sincronizzazione sapeva solo AGGIUNGERE. */
     const vive = new Set((rulli||[]).map(r=>r.lettera));
@@ -10031,14 +10059,18 @@ async function pullNuoveFoto(manuale){
          non si vedrebbero mai. */
       const miei = state.photos.reduce((n,p)=> p.letter===r.lettera ? n+1 : n, 0);
       const {count} = await sb.from("foto").select("id",{count:"exact",head:true}).eq("rullo_id", r.id);
+      if(cambiata()) return 0;
       if(count==null || count<=miei) continue;
       // elenco dei soli codici (poche decine di KB), poi scarico solo quelli che mi mancano
       const codici = await leggiTutte(()=> sb.from("foto").select("codice").eq("rullo_id", r.id).order("codice"));
+      if(cambiata()) return 0;
       const mancanti = (codici||[]).map(x=>x.codice).filter(c=>!state.byCode.has(c));
       for(let i=0;i<mancanti.length;i+=200){
         const {data:foto} = await sb.from("foto").select("*")
           .eq("rullo_id", r.id).in("codice", mancanti.slice(i,i+200));
+        if(cambiata()) return 0;
         for(const f of (foto||[])){
+          if(cambiata()) return 0;
           if(state.byCode.has(f.codice)) continue;
           await addRemotePhoto(f, r.lettera);
           nuove++; letters.add(r.lettera);
@@ -10112,13 +10144,13 @@ async function riparaAnteprime(){
     await Promise.all(da.slice(i,i+6).map(async p=>{
       try{
         // prima il disco: se la miniatura è già stata scaricata una volta non si ripaga il cloud
-        let blob = await thumbCache.get(p.miniUrl ? mkey(p.code) : ckey(p.code));
+        let blob = await thumbCache.get(p.miniUrl ? mkey(p) : ckey(p));
         if(!blob){
           const url = p.miniUrl || p.anteprimaUrl;
           const r=await fetchConScadenza(url); if(!r.ok) return;
           blob=await r.blob();
-          if(p.miniUrl) thumbCache.set(mkey(p.code), blob);
-          else { thumbCache.set(ckey(p.code), blob); p.preview=blob; }   // era la grande
+          if(p.miniUrl) thumbCache.set(mkey(p), blob);
+          else { thumbCache.set(ckey(p), blob); p.preview=blob; }   // era la grande
         } else if(!p.miniUrl) p.preview=blob;
         try{ p.thumb=await blobToThumb(blob); }catch(_){}
         if(fotoModificata(p)) aggiornaMiniatura(p);
@@ -10136,7 +10168,7 @@ async function riparaAnteprime(){
    quando l'originale non c'è. Si scarica al momento, non all'apertura della giornata. */
 async function ensurePreview(p){
   if(p.preview) return p.preview;
-  const cached = await thumbCache.get(ckey(p.code));
+  const cached = await thumbCache.get(ckey(p));
   if(cached){ p.preview=cached; return p.preview; }
   if(!p.anteprimaUrl && p.dbId && sb){
     try{ const {data}=await sb.from("foto").select("anteprima_url").eq("id",p.dbId).single();
@@ -10145,7 +10177,7 @@ async function ensurePreview(p){
   if(!p.anteprimaUrl) return null;
   try{
     const r=await fetch(p.anteprimaUrl); if(!r.ok) return null;
-    const blob=await r.blob(); thumbCache.set(ckey(p.code), blob);
+    const blob=await r.blob(); thumbCache.set(ckey(p), blob);
     p.preview=blob; return blob;
   }catch(_){ return null; }
 }
@@ -10159,7 +10191,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "13 dic 2026 (4)";
+const VERSIONE = "19 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
@@ -10631,19 +10663,24 @@ async function addRemotePhoto(f, letter){
             consegna: f.consegna||null, consegnaDove: f.consegna_dove||null,
             crop: cropLeggi(f.ritaglio) };
   // prova la cache locale, poi la rete — per la griglia basta la miniatura
-  let blob = await thumbCache.get(ckey(f.codice));
+  let blob = await thumbCache.get(ckey(p));
   if(blob){ p.preview=blob; }                                  // la grande era già in cache
-  if(!blob) blob = await thumbCache.get(mkey(f.codice));       // altrimenti la miniatura
+  if(!blob) blob = await thumbCache.get(mkey(p));       // altrimenti la miniatura
   if(!blob){
     const url = f.mini_url || f.anteprima_url;
     if(url){
       try{ const r=await fetch(url); if(r.ok){ blob=await r.blob();
-        if(f.mini_url) thumbCache.set(mkey(f.codice), blob);              // miniatura: solo griglia
-        else { thumbCache.set(ckey(f.codice), blob); p.preview=blob; }    // era la grande
+        if(f.mini_url) thumbCache.set(mkey(p), blob);              // miniatura: solo griglia
+        else { thumbCache.set(ckey(p), blob); p.preview=blob; }    // era la grande
       } }catch(_){}
     }
   }
   if(blob){ try{ p.thumb=await blobToThumb(blob); }catch(_){}}
+  /* (19 dic) Mentre si aspettava l'immagine si può aver cambiato sede o giornata: la foto è
+     della giornata di prima e NON deve entrare nella griglia di quella aperta adesso, dove
+     prenderebbe il posto della foto con lo stesso codice. */
+  if(!cloud.servizio || String(cloud.servizio.id) !== String(p.srvId)) return;
+  if(state.byCode.has(p.code)) return;
   applicaCodaFoto(p);
   if(fotoModificata(p)) aggiornaMiniatura(p);
   state.photos.push(p); state.byCode.set(p.code,p);
@@ -11704,7 +11741,7 @@ async function rigeneraDaDisco(){
         const c = document.createElement("canvas"); c.width=bmp.width; c.height=bmp.height;
         c.getContext("2d").drawImage(bmp,0,0); bmp.close();
         p.preview = await toBlobAsync(c, 0.85);
-        thumbCache.set(ckey(p.code), p.preview);
+        thumbCache.set(ckey(p), p.preview);
         if(!p.mini){
           const km = Math.min(1, MINI_RIGEN/Math.max(c.width, c.height));
           const m = document.createElement("canvas");
@@ -11712,7 +11749,7 @@ async function rigeneraDaDisco(){
           m.height = Math.max(1, Math.round(c.height*km));
           m.getContext("2d").drawImage(c, 0, 0, m.width, m.height);
           p.mini = await toBlobAsync(m, 0.72);
-          thumbCache.set(mkey(p.code), p.mini);
+          thumbCache.set(mkey(p), p.mini);
         }
         if(!p.thumb){ try{ p.thumb = await blobToThumb(p.preview); }catch(_){} }
         queueThumbSync(p);

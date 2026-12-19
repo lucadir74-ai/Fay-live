@@ -34,6 +34,16 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 19 dic 2026 – pagina 19 dic 2026 (1) – a Kolbe una postazione mostrava in griglia le foto della Romanina – da provare
+
+- **A Kolbe, su una postazione (non sul centrale), cercando un codice si vedeva in anteprima la foto con lo stesso codice della Romanina di domenica 13.**
+- Causa: ogni postazione tiene sul suo disco una copia delle anteprime, per non riscaricarle. Il nome della copia era «giornata aperta ADESSO + codice», deciso solo DOPO che l'immagine era arrivata dal centrale. Se mentre le anteprime della Romanina stavano arrivando si passava a Kolbe (es. portatile riaperto ancora sulla Romanina di domenica), le foto della Romanina venivano salvate col nome di Kolbe A-001, A-002… Da lì quella postazione le mostrava sempre, anche ricaricando la pagina. Il centrale non lo faceva perché non aveva cambiato giornata in quel modo.
+- **Correzione 1:** la copia sul disco porta il nome della giornata DELLA FOTO, fissato quando la foto nasce, mai quella aperta in quel momento.
+- **Correzione 2:** se si cambia sede o giornata mentre si sta leggendo (apertura della giornata o controllo «foto nuove» ogni 15 s), quello che arriva dopo viene buttato e non entra nella griglia nuova.
+- **Correzione 3:** la memoria delle anteprime vecchia viene cancellata una volta, da sola, su ogni PC: può contenere copie sbagliate. Le anteprime si riprendono dal centrale via cavo (qualche secondo in più alla prima apertura).
+- La foto aperta in grande, la stampa e gli originali non erano toccati (usano altri percorsi): sbagliava l'anteprima piccola, che è però quella su cui si sceglie.
+- Provato con un centrale di prova, Romanina 13/12 (foto rosse) e Kolbe oggi (foto blu) con gli stessi codici, immagini della Romanina rallentate e cambio sede a metà: con la versione di prima Kolbe A-001…A-003 erano rosse anche dopo il ricarico; con questa sono blu. Una postazione già «sporcata» dalla versione vecchia torna giusta appena prende questa.
+
 ### 13 dic 2026 – pagina 13 dic 2026 (3) – zoom col touchpad sulla foto aperta – da provare
 
 - **Sulla foto aperta in grande non si poteva ingrandire** (solo dentro Ritocco), e alle postazioni non si usa il mouse.
