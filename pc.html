@@ -544,6 +544,7 @@
           <button id="lbSend">✈ Invia</button>
           <button id="lbAdj">Luce e colore</button>
           <button id="lbRitocco">Ritocco (pennello)</button>
+          <button id="lbOcchi" title="Tocca l'occhio rosso: diventa scuro e naturale">👁 Occhi rossi</button>
           <button id="lbTaglia">✂ Taglia <kbd>t</kbd></button>
           <button id="lbRipristina">Ripristina originale</button>
           <button id="lbTogliStampa" title="Toglie dal contatore una stampa che era stata annullata e non è uscita">➖ Togli stampa</button>
@@ -553,6 +554,7 @@
         <div class="az">
           <button id="adjTaglia" title="Ritaglia la foto: stampa solo la parte che serve">✂ Taglia</button>
           <button id="adjRitocco2" title="Pennello correttivo e toppa">Ritocco</button>
+          <button id="adjOcchi" title="Tocca l'occhio rosso: diventa scuro e naturale">👁 Occhi rossi</button>
           <button id="adjReset" title="Rimette la foto come l'originale">Azzera</button>
           <label style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" id="adjBW"> B/n</label>
         </div>
@@ -578,17 +580,17 @@
         <span id="adjNote" class="hint"></span>
       </div>
       <div id="lbRitBar" hidden>
-        <div class="tit">Ritocco</div>
+        <div class="tit" id="ritTit">Ritocco</div>
         <div id="ritPasso"></div>
         <div class="row"><span>Pennello</span><input type="range" id="ritSize" min="10" max="220" step="2" value="60"></div>
         <div class="row"><span>Zoom</span><input type="range" id="ritZoom" min="1" max="6" step="0.1" value="1"></div>
-        <label><input type="checkbox" id="ritAdatta" checked> Adatta al colore (correttivo)</label>
+        <label id="ritAdattaRiga"><input type="checkbox" id="ritAdatta" checked> Adatta al colore (correttivo)</label>
         <div class="az">
           <button id="ritSrc">Cambia zona pulita</button>
           <button id="ritUndo">Annulla</button>
           <button id="ritFine" class="primary">Fine</button>
         </div>
-        <span class="hint">Maiusc + trascina sposta la foto ingrandita · Esc esce dal ritocco</span>
+        <span class="hint" id="ritHint">Maiusc + trascina sposta la foto ingrandita · Esc esce dal ritocco</span>
       </div>
       <div id="lbCropBar" hidden>
         <div class="tit">✂ Taglia</div>
@@ -6472,7 +6474,8 @@ function ripristinaFoto(p){
    Funziona bene su tessuti, muri, pelle: dove intorno c'è materiale simile da cui copiare.
    Sui capelli al vento su sfondo movimentato copia il pezzo sbagliato: non è il suo mestiere. */
 const rit = {on:false, sx:0, sy:0, hasSrc:false, ax:0, ay:0,
-             giu:false, pan:false, lx:0, ly:0, stroke:null, undo:[], z:1, px:0, py:0};
+             giu:false, pan:false, lx:0, ly:0, stroke:null, undo:[], z:1, px:0, py:0,
+             modo:"pennello"};   // "pennello" = toppa · "occhi" = occhi rossi (vedi occhiRossiTocco)
 function ritSize(){ return Math.max(10, Math.round(+$("ritSize").value || 60)); }
 function ritPasso(t){ $("ritPasso").textContent = t; }
 function ritTrasforma(){
@@ -6582,7 +6585,106 @@ function ritAnnulla(){
   }
   ridisegnaFotoAperta(); monitorFollow();
 }
+/* ---------- OCCHI ROSSI (19 dic) ----------
+   Si tocca l'occhio: dal punto toccato si allarga la macchia ROSSA collegata (pupilla),
+   senza uscire dal cerchio della grandezza scelta, e il rosso viene tolto lasciando
+   luce e riflesso dell'occhio. Niente ricerca automatica sulla foto intera: cuffie,
+   costumi e labbra rosse verrebbero scuriti. Lavora sullo stesso strato del ritocco,
+   quindi vale in stampa, in miniatura e sul monitor, si annulla con Annulla e si
+   toglie con Ripristina originale. */
+function rossezza(r, g, b){
+  const m = Math.max(g, b);
+  if(r < 50) return 0;
+  return r / (m + 12);                 // 1 = neutro; oltre ~1,6 è rosso deciso
+}
+function occhiRossiTocco(x, y){
+  const p = lbPhoto(); if(!p || !p.ritLayer) return 0;
+  const W = p.ritWork.getContext("2d", {willReadFrequently:true});
+  const L = p.ritLayer.getContext("2d", {willReadFrequently:true});
+  const cw = p.ritWork.width, ch = p.ritWork.height;
+  const r = Math.max(4, ritSize() / 2);
+  const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
+  const x1 = Math.min(cw, Math.ceil(x + r)), y1 = Math.min(ch, Math.ceil(y + r));
+  const w = x1 - x0, h = y1 - y0;
+  if(w < 3 || h < 3) return 0;
+  const img = W.getImageData(x0, y0, w, h), d = img.data;
+  const dentro = (i, j)=> Math.hypot(x0 + i + 0.5 - x, y0 + j + 0.5 - y) <= r;
+  const SOGLIA = 1.45;
+  // seme: il pixel più rosso vicino al tocco (metà del cerchio), così basta toccare circa
+  let seme = -1, best = SOGLIA;
+  for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){
+    if(Math.hypot(x0 + i + 0.5 - x, y0 + j + 0.5 - y) > r * 0.6) continue;
+    const k = (j*w + i) * 4, z = rossezza(d[k], d[k+1], d[k+2]);
+    if(z > best){ best = z; seme = j*w + i; }
+  }
+  if(seme < 0) return 0;
+  // macchia rossa collegata al seme, dentro il cerchio
+  const segno = new Uint8Array(w*h);
+  const coda = [seme]; segno[seme] = 1;
+  while(coda.length){
+    const q = coda.pop(), i = q % w, j = (q / w) | 0;
+    for(const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+      const a = i + di, b = j + dj;
+      if(a < 0 || b < 0 || a >= w || b >= h) continue;
+      const n = b*w + a;
+      if(segno[n] || !dentro(a, b)) continue;
+      const k = n * 4;
+      if(rossezza(d[k], d[k+1], d[k+2]) < SOGLIA * 0.85) continue;
+      segno[n] = 1; coda.push(n);
+    }
+  }
+  // un pixel di bordo sfumato, così non resta l'alone rosso intorno alla pupilla
+  for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){
+    const n = j*w + i; if(segno[n]) continue;
+    if((i > 0 && segno[n-1] === 1) || (i < w-1 && segno[n+1] === 1) ||
+       (j > 0 && segno[n-w] === 1) || (j < h-1 && segno[n+w] === 1)) segno[n] = 2;
+  }
+  // per Annulla: come erano strato e foto di lavoro prima del tocco
+  const prima = { x:x0, y:y0, s:0, l: L.getImageData(x0, y0, w, h), o: W.getImageData(x0, y0, w, h) };
+  const lay = L.getImageData(x0, y0, w, h), ld = lay.data;
+  let toccati = 0;
+  for(let n = 0; n < w*h; n++){
+    if(!segno[n]) continue;
+    const k = n * 4, R = d[k], G = d[k+1], B = d[k+2];
+    const z = rossezza(R, G, B);
+    let forza = Math.max(0, Math.min(1, (z - 1.05) / 0.6));   // rosso pieno → tutto, rosato → poco
+    if(segno[n] === 2) forza *= 0.5;
+    if(forza <= 0) continue;
+    const nuovoR = Math.min(R, (G + B) / 2);                  // via il rosso, resta la luce
+    const scura = 1 - 0.18 * forza;                           // pupilla un filo più scura
+    const nr = (R + (nuovoR - R) * forza) * scura, ng = G * scura, nb = B * scura;
+    d[k] = nr; d[k+1] = ng; d[k+2] = nb;
+    ld[k] = nr; ld[k+1] = ng; ld[k+2] = nb; ld[k+3] = 255;
+    toccati++;
+  }
+  if(!toccati) return 0;
+  W.putImageData(img, x0, y0);
+  L.putImageData(lay, x0, y0);
+  rit.undo.push([prima]); if(rit.undo.length > 30) rit.undo.shift();
+  const bb = p._ritBox || (p._ritBox = {x0, y0, x1, y1});
+  bb.x0 = Math.min(bb.x0, x0); bb.y0 = Math.min(bb.y0, y0);
+  bb.x1 = Math.max(bb.x1, x1); bb.y1 = Math.max(bb.y1, y1);
+  return toccati;
+}
+function ritModo(modo){
+  rit.modo = modo;
+  const occhi = modo === "occhi";
+  $("ritTit").textContent = occhi ? "👁 Occhi rossi" : "Ritocco";
+  $("ritSrc").hidden = occhi;
+  $("ritAdattaRiga").hidden = occhi;
+  $("ritHint").textContent = occhi
+    ? "Pennello: poco più grande dell'occhio · ingrandisci con Zoom per i visi piccoli · Esc per uscire"
+    : "Maiusc + trascina sposta la foto ingrandita · Esc esce dal ritocco";
+}
+function entraOcchiRossi(){
+  entraRitocco();
+  if(!rit.on) return;
+  ritModo("occhi");
+  if(+$("ritSize").value > 80) $("ritSize").value = 40;      // un occhio, non mezza faccia
+  ritPasso("Tocca al centro di ogni occhio rosso. Se sbagli: Annulla.");
+}
 function entraRitocco(){
+  ritModo("pennello");
   const p = lbPhoto();
   if(!p){ return; }
   if(tag.on){ toast("Applica o annulla prima il taglio"); return; }
@@ -6617,6 +6719,12 @@ function ritLibera(p){
     e.preventDefault(); e.stopPropagation();
     if(e.shiftKey){ rit.pan = true; rit.lx = e.clientX; rit.ly = e.clientY; cv.setPointerCapture(e.pointerId); return; }
     const q = ritPunto(e);
+    if(rit.modo === "occhi"){
+      const n = occhiRossiTocco(q.x, q.y);
+      if(n){ ridisegnaFotoAperta(); monitorFollow(); ritPasso("Fatto. Tocca l'altro occhio, oppure Fine."); }
+      else toast("Qui non trovo rosso: tocca più al centro dell'occhio, o ingrandisci il pennello");
+      return;
+    }
     if(!rit.hasSrc){
       rit.sx = q.x; rit.sy = q.y; rit.hasSrc = true;
       ritPasso("2 · Ora passa il pennello sul difetto. Se sbagli: Annulla.");
@@ -6668,6 +6776,8 @@ function ritLibera(p){
   }, {passive:false});
 })();
 $("lbRitocco").onclick = ()=>{ $("lbMenu").hidden = true; entraRitocco(); };
+$("lbOcchi").onclick = ()=>{ $("lbMenu").hidden = true; entraOcchiRossi(); };
+$("adjOcchi").onclick = ()=> entraOcchiRossi();
 $("ritFine").onclick = esciRitocco;
 $("ritUndo").onclick = ritAnnulla;
 $("ritSrc").onclick = ()=>{ rit.hasSrc = false; ritPasso("1 · Clicca una zona PULITA vicina al difetto, da cui copiare."); };
@@ -10191,7 +10301,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "19 dic 2026 (1)";
+const VERSIONE = "19 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

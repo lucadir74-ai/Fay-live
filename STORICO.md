@@ -34,6 +34,15 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 19 dic 2026 – pagina 19 dic 2026 (2) – correzione occhi rossi – da provare, NON ancora unita
+
+- Nuovo tasto **👁 Occhi rossi**, nella foto aperta: nel menu accanto a «Ritocco (pennello)» e nel pannello luce e colore accanto a «Ritocco».
+- Si **tocca al centro dell'occhio rosso**: Fay Live prende solo la macchia rossa attaccata al punto toccato, dentro il cerchio del pennello, e toglie il rosso lasciando il riflesso e l'iride. Poi l'altro occhio, poi **Fine**. **Annulla** toglie l'ultimo tocco.
+- Toccando dove non c'è rosso non succede niente e compare l'avviso. Per i visi piccoli: Zoom, o pennello più piccolo.
+- Nessuna correzione automatica su tutta la foto: cuffie, costumi e labbra rosse verrebbero scuriti.
+- Usa lo stesso strato del ritocco: vale in stampa (sull'originale), in miniatura e sul monitor cliente; si toglie con «Ripristina originale».
+- Provato con un centrale di prova su una foto con due occhi rossi, una cuffia rossa e labbra rosse: pupille diventate scure, riflesso, iride, cuffia, labbra e pelle invariati; tocco sulla pelle senza effetto; Annulla riporta il rosso; il Ritocco normale funziona come prima.
+
 ### 19 dic 2026 – pagina 19 dic 2026 (1) – a Kolbe una postazione mostrava in griglia le foto della Romanina – da provare
 
 - **A Kolbe, su una postazione (non sul centrale), cercando un codice si vedeva in anteprima la foto con lo stesso codice della Romanina di domenica 13.**
