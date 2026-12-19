@@ -4878,6 +4878,7 @@ function ensureVisible(i){
   else if(y1 > wrap.scrollTop + wrap.clientHeight) wrap.scrollTop = y1 - wrap.clientHeight + GAP;
 }
 function paintVisible(){
+  aggiornaStatoCompare();
   const list=filteredPhotos();
   const top=wrap.scrollTop, vh=wrap.clientHeight;
   const r0=Math.max(0, Math.floor((top-PADX)/(CELL+GAP))-1);
@@ -5459,8 +5460,15 @@ async function inviaDiretto(set){
 
 /* ---------- vista insieme (selezione affiancata) ---------- */
 const cmpUrls=[];
-function openCompare(){
-  const set=selSet();
+/* (19 dic) La vista insieme tiene il SUO elenco, preso quando si apre. Una foto stampata
+   esce dalla selezione (regola del 29 nov) ma deve restare nella vista, col codice verde:
+   prima, toccandola si apriva un'altra foto (la cercava nella selezione, dove non c'era più)
+   e la sua X la rimetteva nella selezione invece di toglierla. */
+let cmpSet = [];
+function openCompare(elenco){
+  if(!Array.isArray(elenco)) elenco = selSet();             // aperta dal tasto: la selezione di adesso
+  cmpSet = elenco.filter(p=>state.byCode.get(p.code) === p); // mai foto di un'altra giornata
+  const set = cmpSet;
   if(!set.length){ closeCompare(); toast("Nessuna foto selezionata"); return; }
   $("cmpCount").textContent = set.length+" foto selezionate";
   const g=$("cmpGrid"); g.innerHTML="";
@@ -5486,13 +5494,17 @@ function openCompare(){
     if(p.thumb) img.src=p.thumb;
     if(p.preview){ const u=URL.createObjectURL(p.preview); cmpUrls.push(u); img.src=u; }
     const c=document.createElement("span"); c.className="code"+(statusOf(p)?" "+statusOf(p):""); c.textContent=p.code;
+    c._p = p;                 // serve ad aggiornaStatoCompare: il colore segue la foto
     const x=document.createElement("button");
     x.className="cmpDel"; x.textContent="✕"; x.title="Togli dalla selezione";
     d.append(img,c,x);
     /* Il clic sulla foto la APRE in grande: toglierla dal gruppo per sbaglio, davanti
        al cliente, era l'errore più facile da fare. Si toglie solo con la X. */
-    d.onclick=()=>{ openLightboxList(selSet(), Math.max(0, selSet().findIndex(q=>q.id===p.id))); };
-    x.onclick=(ev)=>{ ev.stopPropagation(); toggleSel(p); paintVisible(); togliDalMonitor(p); openCompare(); };
+    d.onclick=()=>{ const l = cmpSet.slice(); openLightboxList(l, Math.max(0, l.findIndex(q=>q.id===p.id))); };
+    x.onclick=(ev)=>{ ev.stopPropagation();
+      if(state.selection.has(p.id)) toggleSel(p);          // toglie, non rimette mai
+      paintVisible(); togliDalMonitor(p);
+      openCompare(cmpSet.filter(q=>q.id!==p.id)); };
     g.append(d);
   });
   $("compare").classList.add("open");
@@ -5521,11 +5533,26 @@ function togliDalMonitor(p){
     paintMonitorPhoto(resto[M.pIdx], true);
   }
 }
+/* (19 dic) STAMPATA ANCHE NELLA VISTA INSIEME. Il colore del codice (verde = stampata,
+   azzurro = esportata) veniva deciso solo all'apertura della vista: aprendo una foto in
+   grande e stampandola, nella vista insieme restava com'era finché non la si chiudeva e
+   riapriva. Ora si aggiorna ogni volta che si aggiorna la griglia (stampa, esportazione,
+   invio, o stampa fatta da un'altra postazione). Cambia solo il colore del codice. */
+function aggiornaStatoCompare(){
+  const box = $("compare");
+  if(!box || !box.classList.contains("open")) return;
+  for(const c of $("cmpGrid").querySelectorAll(".cmp .code")){
+    if(!c._p) continue;
+    const st = statusOf(c._p);
+    const cl = "code" + (st ? " " + st : "");
+    if(c.className !== cl) c.className = cl;
+  }
+}
 function closeCompare(){
   $("compare").classList.remove("open");
   cmpUrls.splice(0).forEach(u=>URL.revokeObjectURL(u));
 }
-$("selCompare").onclick = openCompare;
+$("selCompare").onclick = ()=> openCompare();
 $("cmpClose").onclick = ()=>{ closeCompare(); const M=state.monitor; if(M.mode==="present"||M.mode==="mosaic") backToSlideshow(); };
 $("cmpShow").onclick = ()=> presentMosaicSet(selSet());
 
@@ -10301,7 +10328,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "19 dic 2026 (2)";
+const VERSIONE = "19 dic 2026 (3)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

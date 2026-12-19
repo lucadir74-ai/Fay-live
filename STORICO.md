@@ -34,6 +34,14 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 19 dic 2026 – pagina 19 dic 2026 (3) – vista insieme: la foto stampata diventa verde subito – da provare
+
+- **Dalla vista insieme, aprendo una foto in grande e stampandola, il codice nella vista insieme restava senza il verde di «stampata»; si vedeva solo chiudendo la vista.** Il colore veniva deciso solo all'apertura della vista.
+- Ora il colore del codice (verde stampata, azzurro esportata) si aggiorna da solo, anche per stampe fatte da un'altra postazione.
+- Corretti anche due difetti vicini: una foto stampata esce dalla selezione (regola del 29 nov) ma resta nella vista insieme; **toccandola si apriva un'altra foto** (la prima del gruppo) e la sua **X la rimetteva nella selezione**. Ora si apre quella giusta e la X la toglie dalla vista.
+- I tasti Stampa, Esporta e Invia della vista insieme lavorano come prima sulla selezione, cioè sulle foto non ancora stampate.
+- Provato con un centrale di prova: tre foto, vista insieme, A-002 aperta e stampata. Prima: A-002 senza verde, il tocco apriva A-001, la X la rimetteva in selezione. Ora: A-002 verde subito, il tocco apre A-002, la X la toglie.
+
 ### 19 dic 2026 – pagina 19 dic 2026 (2) – correzione occhi rossi – da provare
 
 - Nuovo tasto **👁 Occhi rossi**, nella foto aperta: nel menu accanto a «Ritocco (pennello)» e nel pannello luce e colore accanto a «Ritocco».
