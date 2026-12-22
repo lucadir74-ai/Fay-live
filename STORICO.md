@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 22 dic 2026 (3) - solo report.html – da provare
+
+- Il **turno** si può scrivere e correggere anche dalla pagina report (tasto «✎ Modifica turno» sotto Incasso), solo dal sito e solo per le sedi con i conti accesi. La cassa resta solo in Fay Live. Aggiunge una riga «~giornata» con da:«report»; non cancella niente.
+- Se dopo il PC salva solo la cassa, il turno scritto dal report resta. Se il PC scrive dei nomi, valgono i suoi.
+
 ### 22 dic 2026 (2) - solo report.html
 
 - In «€ Totali» il tasto PDF ora si chiama **«PDF totale»** (è lo stesso documento da data a data di prima) e c'è anche **«⇩ Documento unico»**: i report di tutti i giorni fra «dal» e «al», uno dopo l'altro in un solo PDF.

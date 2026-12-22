@@ -84,7 +84,7 @@
 
 <header>
   <h1>Fay Live <small id="hSede">—</small></h1>
-  <div class="sub" id="hSub">sola lettura</div>
+  <div class="sub" id="hSub">&nbsp;</div>
   <div class="barra" id="barraSede" hidden>
     <select id="selSede"></select>
   </div>
@@ -113,9 +113,10 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 /* =====================================================================
-   FAY LIVE — REPORT DA TELEFONO, SOLA LETTURA
-   Pagina separata da pc.html: non importa, non stampa, non scrive MAI.
-   Fa solo select su servizi / rulli / foto / attivita.
+   FAY LIVE — REPORT DA TELEFONO
+   Pagina separata da pc.html: non importa e non stampa. Fa solo select su servizi / rulli /
+   foto / attivita, con UNA eccezione (22 dic 2026): il TURNO della giornata si può scrivere
+   da qui (salvaTurno), aggiungendo una riga "~giornata". Non modifica e non cancella niente.
 
    ACCESSO: serve il codice nell'indirizzo, per esempio
      https://fay-live.vercel.app/report.html?k=CODICE
@@ -130,7 +131,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "22 dic 2026 (2)";
+const VERSIONE = "22 dic 2026 (3)";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -183,7 +184,7 @@ function stampeGiornata(r){ return Math.max(0, (r.stampe||0) - (r.fuori||0)); }
 function venduteRullo(r){ return Math.max(0, stampeGiornata(r) - (r.omaggi||0) - (r.scarti||0)) + (r.file||0); }
 
 /* --- TURNO E INCASSO (29 nov): solo per le sedi che li accendono nelle Impostazioni del PC
-   (es. Christmas). Qui si leggono e basta: si scrivono nel Report giornata del PC.
+   (es. Christmas). La cassa si scrive solo nel Report giornata del PC; il turno anche da qui.
    calcolaConti è la stessa di pc.html: se cambia di là, va cambiata anche qui. */
 // le persone in turno: una per riga (vanno bene anche le virgole, come si scriveva prima)
 function personeTurno(s){ return String(s||"").split(/[\n,;]+/).map(x=>x.trim()).filter(Boolean); }
@@ -229,14 +230,85 @@ async function contiDi(sedeId, sv, righe, severo){
   if(!sedeId || !righe.length) return null;
   const k = await contiSedeDi(sedeId, severo);
   if(!k) return null;
-  let g = null;
+  let g = null, letto = true;
+  try{ g = await leggiGiornata(sv.id); }
+  catch(err){ if(severo) throw err; letto = false; }
+  const c = calcolaConti(righe.map(r=>({stampe: stampeGiornata(r), omaggi: r.omaggi||0, scarti: r.scarti||0})), k, g);
+  c.svId = sv.id; c.data = sv.data_servizio; c.letto = letto;
+  return c;
+}
+/* Turno e cassa di una giornata. Le righe "~giornata" si aggiungono e basta, e vale l'ultima.
+   Da quando il turno si scrive anche da qui (da:"report") ci sono due casi da non sbagliare,
+   perché il PC centrale di solito NON vede quello che si scrive qui:
+   - la CASSA è sempre quella dell'ultima riga del PC;
+   - se dopo di noi il PC salva solo la cassa, la sua riga ha il turno vuoto: vale ancora il
+     nostro. Se invece il PC scrive dei nomi dopo di noi, valgono i suoi. */
+async function leggiGiornata(svId){
+  const {data, error} = await sb.from("attivita").select("dettaglio,creato_il").eq("servizio_id", svId)
+    .eq("azione","~giornata").order("creato_il",{ascending:false}).limit(200);
+  if(error) throw error;
+  const righe = (data||[]).map(a=>{ try{ return Object.assign({}, JSON.parse(a.dettaglio||"null"), {creato: a.creato_il}); }catch(_){ return null; } }).filter(Boolean);
+  if(!righe.length) return null;
+  const pc = righe.find(r=>r.da !== "report");
+  let turno = righe[0].turno;
+  if(!personeTurno(turno).length){ const nostra = righe.find(r=>r.da === "report"); turno = nostra ? nostra.turno : ""; }
+  return {turno: turno||"", cassa: pc && typeof pc.cassa === "number" ? pc.cassa : null, ultima: righe[0].creato};
+}
+
+/* --- SCRIVERE IL TURNO DA QUI (22 dic) ---------------------------------------------
+   Solo dal sito: sul PC centrale e sulle postazioni si scrive in Fay Live. */
+const SCRIVE_TURNO = !window.FAY_CENTRALE;
+function htmlTurno(c){
+  if(c.letto === false) return '<div style="color:var(--danger)">non riesco a leggerlo: premi ↻</div>';
+  return (c.persone.length ? c.persone.map(p=>`<div style="font-size:15px;font-weight:600;padding:2px 0">${pulito(p)}</div>`).join("")
+                           : '<div style="color:var(--muted)">non scritto</div>') +
+    (SCRIVE_TURNO && c.svId ? `<button type="button" data-turno="apri" style="margin-top:8px">✎ ${c.persone.length ? "Modifica turno" : "Scrivi il turno"}</button>` : "");
+}
+function contiMostrati(svId){ const m = mostrati.find(x=>x.conti && String(x.conti.svId) === String(svId)); return m && m.conti; }
+function entro(promessa, ms){
+  return Promise.race([promessa, new Promise((_, no)=>setTimeout(()=>no(new Error("la linea non risponde")), ms))]);
+}
+document.getElementById("corpo").addEventListener("click", ev=>{
+  const b = ev.target.closest("[data-turno]"); if(!b) return;
+  const box = b.closest("[data-sv]"), c = contiMostrati(box.dataset.sv);
+  if(!c) return;
+  if(b.dataset.turno === "chiudi"){ box.innerHTML = htmlTurno(c); return; }
+  if(b.dataset.turno === "salva"){ salvaTurno(box, c); return; }
+  box.innerHTML = `<div class="sub" style="margin:4px 0 6px">${dataLunga(c.data)}: una persona per riga, nome e cognome</div>
+    <textarea rows="${Math.max(4, c.persone.length+2)}" style="width:100%;font:inherit;font-size:16px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:9px 10px"></textarea>
+    <div class="sub" data-esito style="color:var(--danger)"></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><button type="button" data-turno="salva" style="flex:1;color:var(--ok);font-weight:700">Salva</button><button type="button" data-turno="chiudi" style="flex:1">Annulla</button></div>`;
+  const area = box.querySelector("textarea"); area.value = c.persone.join("\n"); area.focus();
+});
+async function salvaTurno(box, c){
+  const area = box.querySelector("textarea"), esito = box.querySelector("[data-esito]");
+  const persone = personeTurno(area.value), tasti = [...box.querySelectorAll("button")];
+  if(persone.join("\n") === c.persone.join("\n")){ box.innerHTML = htmlTurno(c); return; }     // niente di cambiato
+  if(!persone.length && !confirm("Togliere tutti i nomi dal turno di " + dataLunga(c.data) + "?")) return;
+  tasti.forEach(x=>x.disabled = true); area.disabled = true; esito.textContent = "";
+  tasti[0].textContent = "Salvo…";
   try{
-    const {data, error} = await sb.from("attivita").select("dettaglio").eq("servizio_id", sv.id)
-      .eq("azione","~giornata").order("creato_il",{ascending:false}).limit(1);
+    const prima = await entro(leggiGiornata(c.svId), 15000);
+    const turnoPrima = personeTurno(prima && prima.turno).join("\n");
+    if(turnoPrima !== c.persone.join("\n") && turnoPrima !== persone.join("\n") &&
+       !confirm("Nel frattempo qualcuno ha già cambiato questo turno:\n\n" + (turnoPrima || "(vuoto)") + "\n\nMetto i tuoi nomi al posto di questi?")){
+      c.turno = turnoPrima; c.persone = personeTurno(turnoPrima); box.innerHTML = htmlTurno(c); return;
+    }
+    // sempre dopo l'ultima riga, anche se l'orologio del telefono è indietro
+    const ora = new Date(Math.max(Date.now(), prima && prima.ultima ? new Date(prima.ultima).getTime() + 1 : 0)).toISOString();
+    const {error} = await entro(sb.from("attivita").insert({ servizio_id: c.svId, rullo_lettera: "", codici: "",
+      azione: "~giornata", quante: 1, postazione: "report", esito: "ok", creato_il: ora,
+      dettaglio: JSON.stringify({turno: persone.join("\n"), cassa: prima ? prima.cassa : null, quando: ora, da: "report"}) }), 15000);
     if(error) throw error;
-    if(data && data[0]) g = JSON.parse(data[0].dettaglio || "null");
-  }catch(err){ if(severo && !(err instanceof SyntaxError)) throw err; }
-  return calcolaConti(righe.map(r=>({stampe: stampeGiornata(r), omaggi: r.omaggi||0, scarti: r.scarti||0})), k, g);
+    const dopo = await entro(leggiGiornata(c.svId), 15000);          // «salvato» solo se il cloud lo ridà
+    if(personeTurno(dopo && dopo.turno).join("\n") !== persone.join("\n")) throw new Error("il cloud non lo ha tenuto");
+    c.turno = persone.join("\n"); c.persone = persone;
+    box.innerHTML = '<div style="color:var(--ok);font-size:13px">✓ Turno salvato</div>' + htmlTurno(c);
+  }catch(err){
+    console.error(err);
+    tasti.forEach(x=>x.disabled = false); area.disabled = false; tasti[0].textContent = "Salva";
+    esito.textContent = "Non sono sicuro che sia salvato: riprova con Salva. (" + (err.message||err) + ")";
+  }
 }
 function riquadroConti(c){
   if(!c) return "";
@@ -255,8 +327,7 @@ function riquadroConti(c){
       ${riga(`IVA ${c.iva} %`, euro(c.frameIva))}
       ${riga("Totale alla Frame", euro(c.frameTot), true)}
       <div class="etichetta" style="margin-top:12px">Turno</div>
-      ${c.persone.length ? c.persone.map(p=>`<div style="font-size:15px;font-weight:600;padding:2px 0">${pulito(p)}</div>`).join("")
-                         : '<div style="color:var(--muted)">non scritto</div>'}
+      <div data-sv="${pulito(c.svId)}">${htmlTurno(c)}</div>
     </div>`;
 }
 
@@ -388,7 +459,7 @@ async function caricaData(giorno){
   const giro = iniziaGiro();
   const delGiorno = servizi.filter(x=>x.data_servizio===giorno);
   avviso("Carico…");
-  $("hSub").textContent = "sola lettura · " + dataLunga(giorno) + notaData(giorno);
+  $("hSub").textContent = dataLunga(giorno) + notaData(giorno);
   try{
     const nomeDi = id => { const s = sedi.find(x=>String(x.id)===String(id)); return s ? s.nome : "?"; };
     const blocchi = await Promise.all(delGiorno.map(async sv=>{
@@ -502,7 +573,7 @@ async function carica(sid){
   if(!sv) return;
   const giro = iniziaGiro();
   avviso("Carico…");
-  $("hSub").textContent = "sola lettura · " + dataLunga(sv.data_servizio) + notaData(sv.data_servizio);
+  $("hSub").textContent = dataLunga(sv.data_servizio) + notaData(sv.data_servizio);
   try{
     const righe = await datiGiornata(sv);
     const conti = await contiDi(sede ? sede.id : null, sv, righe);
@@ -595,7 +666,7 @@ function cambiaVista(v){
   $("barraPeriodo").hidden = !inc;
   iniziaGiro(); incassiGiro++;           // un caricamento della vista di prima non deve più scrivere
   if(inc) apriIncassi();
-  else { $("hSub").textContent = "sola lettura"; scegliSede(sedeScelta()); }
+  else { $("hSub").textContent = ""; scegliSede(sedeScelta()); }
 }
 
 async function aGruppi(lista, quanti, fn){
@@ -611,7 +682,7 @@ async function apriIncassi(ricarica){
   if(ricarica) Object.keys(giornateLette).forEach(k=>delete giornateLette[k]);
   const v = sedeScelta();
   $("hSede").textContent = v === TUTTE ? "tutte le sedi" : pulito((sedi.find(x=>String(x.id)===v)||{}).nome);
-  $("hSub").textContent = "sola lettura · incassi totali";
+  $("hSub").textContent = "incassi totali";
   avviso("Carico…");
   try{
     let q = sb.from("servizi").select("id,sede_id,data_servizio");
@@ -646,7 +717,7 @@ async function apriIncassi(ricarica){
     let al  = periodo.al  ? date.filter(d=>d <= periodo.al).pop() : date[date.length-1];
     const vuoto = !dal || !al || dal > al;               // in quel periodo qui non si è mai lavorato
     if(vuoto){ dal = date[0]; al = date[date.length-1]; }
-    $("hSub").textContent = "sola lettura · incassi totali" + (vuoto ? " (niente nel periodo scelto: ecco tutto)" : "");
+    $("hSub").textContent = "incassi totali" + (vuoto ? " (niente nel periodo scelto: ecco tutto)" : "");
     const quest = String(new Date().getFullYear());
     const opz = date.map(d=>`<option value="${d}">${dataCorta(d)}${d.startsWith(quest) ? "" : "/"+d.slice(2,4)}</option>`).join("");
     $("selDal").innerHTML = opz; $("selAl").innerHTML = opz;
