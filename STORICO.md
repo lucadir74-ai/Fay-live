@@ -34,6 +34,12 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 22 dic 2026 (1) - solo report.html
+
+- Nuovo tasto **«⇩ Report separati»**: un PDF per ogni report, in un solo .zip. Con «Tutte le sedi» e una data: uno per sede. In «€ Totali»: uno per ogni giorno fra «dal» e «al». Le giornate senza rulli non ci sono; se una lettura non riesce non scarica niente e lo dice.
+- Casella della data: cambiando data in fretta potevano restare i numeri di un altro giorno; ora no. La data scelta resta cambiando sede, con ↻ e tornando dai totali. Sul telefono si legge intera.
+- Totali: «al» non resta più fermo all'ultimo giorno della sede guardata prima; se «dal» supera «al» le due caselle si allineano.
+
 ### 19 dic 2026 – pagina 19 dic 2026 (3) – vista insieme: la foto stampata diventa verde subito – da provare
 
 - **Dalla vista insieme, aprendo una foto in grande e stampandola, il codice nella vista insieme restava senza il verde di «stampata»; si vedeva solo chiudendo la vista.** Il colore veniva deciso solo all'apertura della vista.

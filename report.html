@@ -68,6 +68,8 @@
   /* INCASSI TOTALI (10 dic): tabella giorno per giorno, scorre di lato se il telefono è stretto */
   .barra label{color:var(--muted); font-size:12px; align-self:center}
   [hidden]{display:none !important}      /* senza, .barra{display:flex} mostrava la riga «dal / al» vuota */
+  /* 22 dic: sul telefono la data ha una riga tutta sua (prima si leggeva «sabato 19 dicem») */
+  @media (max-width:560px){ #barraData{flex-wrap:wrap} #selGiornata{flex:1 0 100%} #barraData button{flex:1} }
   .tabInc{overflow-x:auto; background:var(--surface); border:1px solid var(--line); border-radius:13px; margin-bottom:14px}
   .tabInc table{width:100%; border-collapse:collapse; font-size:12.5px; white-space:nowrap}
   .tabInc th, .tabInc td{padding:7px 5px; text-align:right; border-bottom:1px solid var(--line)}
@@ -86,7 +88,7 @@
   <div class="barra" id="barraSede" hidden>
     <select id="selSede"></select>
   </div>
-  <div class="barra">
+  <div class="barra" id="barraData">
     <select id="selGiornata"><option>Carico…</option></select>
     <button id="btnRicarica" title="Ricarica">↻</button>
     <button id="btnPdf" title="Salva un PDF di quello che si vede (una pagina per sede)">PDF</button>
@@ -95,6 +97,9 @@
   <div class="barra" id="barraPeriodo" hidden>
     <label for="selDal">dal</label><select id="selDal"></select>
     <label for="selAl">al</label><select id="selAl"></select>
+  </div>
+  <div class="barra" id="barraSeparati" hidden>
+    <button id="btnSeparati" style="flex:1" title="Un PDF per ogni report, tutti dentro un solo file .zip"></button>
   </div>
 </header>
 
@@ -124,7 +129,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "11 dic 2026 (2)";
+const VERSIONE = "22 dic 2026 (1)";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -143,6 +148,7 @@ function avviso(testo, brutto){
 }
 function dataLunga(g, conAnno){
   const d = new Date(g+"T12:00:00");
+  if(d.getFullYear() !== new Date().getFullYear()) conAnno = true;     // a gennaio «19 dicembre» da solo non basta
   return isNaN(d) ? g : d.toLocaleDateString("it-IT",
     conAnno ? {weekday:"long",day:"numeric",month:"long",year:"numeric"} : {weekday:"long",day:"numeric",month:"long"});
 }
@@ -201,30 +207,34 @@ function calcolaConti(righe, k, giorn){
 }
 const euro = v => (v==null || !isFinite(v)) ? "—" : v.toLocaleString("it-IT", {style:"currency", currency:"EUR"});
 const contiDelleSedi = {};       // sede -> impostazioni "conti" (o null), lette una volta
-async function contiSedeDi(sedeId){
+async function contiSedeDi(sedeId, severo){
   if(sedeId in contiDelleSedi) return contiDelleSedi[sedeId];
-  let k = null;
+  let k = null, rotto = null;
   try{
     const dl = await sb.storage.from("anteprime").download("impostazioni/" + sedeId + ".json");
+    // 400/404 = la sede non ha impostazioni (normale); il resto è la linea: non va ricordato come «senza conti»
+    if(dl.error && ![400,404].includes(Number(dl.error.status || (dl.error.originalError||{}).status))) rotto = dl.error;
     if(!dl.error && dl.data){
       const c = (JSON.parse(await dl.data.text()) || {}).conti;
       const n = (v, d) => (typeof v === "number" && isFinite(v)) ? v : d;
       if(c && c.on) k = { prezzo: n(c.prezzo, 6), frame: n(c.frame, 1.5), omaggio: n(c.omaggio, 1), iva: n(c.iva, 22) };
     }
-  }catch(_){}
+  }catch(err){ rotto = err; }
+  if(rotto){ if(severo) throw rotto; return null; }
   contiDelleSedi[sedeId] = k;
   return k;
 }
-async function contiDi(sedeId, sv, righe){
+async function contiDi(sedeId, sv, righe, severo){
   if(!sedeId || !righe.length) return null;
-  const k = await contiSedeDi(sedeId);
+  const k = await contiSedeDi(sedeId, severo);
   if(!k) return null;
   let g = null;
   try{
-    const {data} = await sb.from("attivita").select("dettaglio").eq("servizio_id", sv.id)
+    const {data, error} = await sb.from("attivita").select("dettaglio").eq("servizio_id", sv.id)
       .eq("azione","~giornata").order("creato_il",{ascending:false}).limit(1);
+    if(error) throw error;
     if(data && data[0]) g = JSON.parse(data[0].dettaglio || "null");
-  }catch(_){}
+  }catch(err){ if(severo && !(err instanceof SyntaxError)) throw err; }
   return calcolaConti(righe.map(r=>({stampe: stampeGiornata(r), omaggi: r.omaggi||0, scarti: r.scarti||0})), k, g);
 }
 function riquadroConti(c){
@@ -252,6 +262,16 @@ function riquadroConti(c){
 let sedi = [], sede = null, servizi = [];
 /* quello che è sullo schermo adesso, per il PDF: [{sede, giorno, righe}] */
 let mostrati = [];
+/* 22 dic: LA CASELLA DELLA DATA. giroGiorni butta via un caricamento superato da uno nuovo:
+   prima, cambiando data in fretta, la casella diceva un giorno e sotto restavano i numeri di
+   un altro. dataScelta è il giorno scelto a mano: resta cambiando sede, con ↻ e tornando dai
+   totali. Vuota = l'ultima giornata. */
+let giroGiorni = 0, dataScelta = "";
+function iniziaGiro(){ mostrati = []; aggiornaSeparati(); return ++giroGiorni; }
+function dataDaAprire(date){ return date.includes(dataScelta) ? dataScelta : date[0]; }
+function notaData(giorno){
+  return dataScelta && dataScelta !== giorno ? " (qui niente " + dataLunga(dataScelta) + ": ecco l'ultima)" : "";
+}
 
 async function avvia(){
   try{
@@ -281,11 +301,13 @@ async function avvia(){
     }
     $("btnRicarica").onclick = ()=>{
       if(vista === "incassi") return apriIncassi(true);
-      $("selGiornata").onchange && $("selGiornata").onchange();
+      scegliSede(sedeScelta());            // rilegge anche l'elenco delle date: compare la giornata nuova
     };
     $("btnPdf").onclick = ()=> vista === "incassi" ? salvaPdfIncassi() : salvaPdf();
     $("btnIncassi").onclick = ()=> cambiaVista(vista === "incassi" ? "giornate" : "incassi");
-    $("selDal").onchange = $("selAl").onchange = disegnaIncassi;
+    $("selDal").onchange = ()=>periodoScelto("dal");
+    $("selAl").onchange  = ()=>periodoScelto("al");
+    $("btnSeparati").onclick = salvaSeparati;
   }catch(err){
     console.error(err);
     avviso("Errore nel collegamento: "+(err.message||err), true);
@@ -293,18 +315,25 @@ async function avvia(){
 }
 
 async function scegliSede(v){
-  if(v === TUTTE) return apriTutte();
-  return apriSede(sedi.find(x=>String(x.id)===String(v)));
+  try{
+    if(v === TUTTE) await apriTutte();
+    else await apriSede(sedi.find(x=>String(x.id)===String(v)));
+  }catch(err){
+    console.error(err);
+    if(vista === "giornate") avviso("Errore nel collegamento: "+(err.message||err)+". Riprova con ↻.", true);
+  }
 }
 
 async function apriSede(s){
   if(!s) return;
+  const giro = iniziaGiro();
   sede = s;
   $("hSede").textContent = pulito(sede.nome);
   avviso("Carico…");
   const {data:sv, error} = await sb.from("servizi")
     .select("id,data_servizio").eq("sede_id", sede.id)
-    .order("data_servizio",{ascending:false}).limit(120);
+    .order("data_servizio",{ascending:false}).limit(1000);
+  if(giro !== giroGiorni) return;
   if(error) throw error;
   servizi = sv || [];
   if(!servizi.length){
@@ -317,18 +346,26 @@ async function apriSede(s){
   }
   $("selGiornata").innerHTML = servizi
     .map(x=>`<option value="${x.id}">${dataLunga(x.data_servizio)}</option>`).join("");
-  $("selGiornata").onchange = ()=>carica($("selGiornata").value);
-  carica(servizi[0].id);
+  $("selGiornata").onchange = ()=>{
+    const sv = servizi.find(x=>String(x.id)===$("selGiornata").value);
+    dataScelta = sv ? sv.data_servizio : "";
+    carica($("selGiornata").value);
+  };
+  const giorno = dataDaAprire(servizi.map(x=>x.data_servizio));
+  $("selGiornata").value = servizi.find(x=>x.data_servizio===giorno).id;
+  await carica($("selGiornata").value);
 }
 
 /* --- TUTTE LE SEDI: si sceglie una DATA, e ogni sede che ha lavorato quel giorno ha il
    suo blocco. Le date vengono da tutte le sedi insieme. -------------------------- */
 async function apriTutte(){
+  const giro = iniziaGiro();
   sede = null;
   $("hSede").textContent = "tutte le sedi";
   avviso("Carico…");
   const {data:sv, error} = await sb.from("servizi")
-    .select("id,sede_id,data_servizio").order("data_servizio",{ascending:false}).limit(400);
+    .select("id,sede_id,data_servizio").order("data_servizio",{ascending:false}).limit(1000);
+  if(giro !== giroGiorni) return;
   if(error) throw error;
   servizi = sv || [];
   const date = [...new Set(servizi.map(x=>x.data_servizio))];
@@ -340,21 +377,23 @@ async function apriTutte(){
     const n = servizi.filter(x=>x.data_servizio===d).length;
     return `<option value="${d}">${dataLunga(d)} · ${n} ${n===1?"sede":"sedi"}</option>`;
   }).join("");
-  $("selGiornata").onchange = ()=>caricaData($("selGiornata").value);
-  caricaData(date[0]);
+  $("selGiornata").onchange = ()=>{ dataScelta = $("selGiornata").value; caricaData(dataScelta); };
+  $("selGiornata").value = dataDaAprire(date);
+  await caricaData($("selGiornata").value);
 }
 
 async function caricaData(giorno){
+  const giro = iniziaGiro();
   const delGiorno = servizi.filter(x=>x.data_servizio===giorno);
   avviso("Carico…");
-  $("hSub").textContent = "sola lettura · " + dataLunga(giorno);
+  $("hSub").textContent = "sola lettura · " + dataLunga(giorno) + notaData(giorno);
   try{
     const nomeDi = id => { const s = sedi.find(x=>String(x.id)===String(id)); return s ? s.nome : "?"; };
     const blocchi = await Promise.all(delGiorno.map(async sv=>{
       const righe = await datiGiornata(sv);
       return {sede: nomeDi(sv.sede_id), sv, righe, conti: await contiDi(sv.sede_id, sv, righe)};
     }));
-    if(vista !== "giornate") return;       // nel frattempo si è passati agli incassi totali
+    if(giro !== giroGiorni || vista !== "giornate") return;   // superato da un'altra data o dai totali
     blocchi.sort((a,b)=>a.sede.localeCompare(b.sede));
     mostrati =blocchi.map(b=>({sede:b.sede, data:giorno, righe:b.righe, conti:b.conti}));
 
@@ -364,9 +403,10 @@ async function caricaData(giorno){
         ${b.righe.length ? riquadroTotali(b.righe) + riquadroConti(b.conti) : '<p class="avviso">Nessun rullo in questa giornata.</p>'}
         ${b.righe.length ? `<details><summary>Rullo per rullo</summary>${carteRulli(b.righe)}</details>` : ""}
       </section>`).join("");
-    scriviPiede();
+    scriviPiede(); aggiornaSeparati();
   }catch(err){
     console.error(err);
+    if(giro !== giroGiorni || vista !== "giornate") return;
     avviso("Errore nel caricare la giornata: "+(err.message||err), true);
   }
 }
@@ -435,7 +475,8 @@ async function datiGiornata(sv){
      del PC. Nel report della giornata delle foto sono tolte (colonna «Altri giorni»). */
   const sedeId = sv.sede_id || (sede && sede.id);
   if(sedeId){
-    const {data:altriSv} = await sb.from("servizi").select("id").eq("sede_id", sedeId);
+    const {data:altriSv, error:e3} = await sb.from("servizi").select("id").eq("sede_id", sedeId);
+    if(e3) throw e3;                       // meglio un errore che un report con meno stampe
     const ids2 = (altriSv||[]).map(x=>x.id).filter(id=>String(id)!==String(sv.id));
     if(ids2.length){
       // solo le stampe uscite QUESTO giorno («giorno=» è sempre il primo pezzo del dettaglio)
@@ -457,18 +498,20 @@ async function datiGiornata(sv){
 async function carica(sid){
   const sv = servizi.find(s=>String(s.id)===String(sid));
   if(!sv) return;
+  const giro = iniziaGiro();
   avviso("Carico…");
-  $("hSub").textContent = "sola lettura · " + dataLunga(sv.data_servizio);
+  $("hSub").textContent = "sola lettura · " + dataLunga(sv.data_servizio) + notaData(sv.data_servizio);
   try{
     const righe = await datiGiornata(sv);
     const conti = await contiDi(sede ? sede.id : null, sv, righe);
-    if(vista !== "giornate") return;       // nel frattempo si è passati agli incassi totali
+    if(giro !== giroGiorni || vista !== "giornate") return;   // superato da un'altra data o dai totali
     mostrati =[{sede: sede ? sede.nome : "", data: sv.data_servizio, righe, conti}];
     if(!righe.length){ avviso("Nessun rullo in questa giornata."); $("piede").textContent=""; return; }
     $("corpo").innerHTML = riquadroTotali(righe) + riquadroConti(conti) + carteRulli(righe);
     scriviPiede();
   }catch(err){
     console.error(err);
+    if(giro !== giroGiorni || vista !== "giornate") return;
     avviso("Errore nel caricare la giornata: "+(err.message||err), true);
   }
 }
@@ -547,6 +590,7 @@ function cambiaVista(v){
   $("btnIncassi").textContent = inc ? "← Giorni" : "€ Totali";
   $("selGiornata").hidden = inc;
   $("barraPeriodo").hidden = !inc;
+  iniziaGiro(); incassiGiro++;           // un caricamento della vista di prima non deve più scrivere
   if(inc) apriIncassi();
   else { $("hSub").textContent = "sola lettura"; scegliSede(sedeScelta()); }
 }
@@ -560,6 +604,7 @@ async function aGruppi(lista, quanti, fn){
 
 async function apriIncassi(ricarica){
   const giro = ++incassiGiro;
+  mostratiIncassi = []; aggiornaSeparati();
   if(ricarica) Object.keys(giornateLette).forEach(k=>delete giornateLette[k]);
   const v = sedeScelta();
   $("hSede").textContent = v === TUTTE ? "tutte le sedi" : pulito((sedi.find(x=>String(x.id)===v)||{}).nome);
@@ -589,18 +634,37 @@ async function apriIncassi(ricarica){
     await Promise.all([...new Set(incassiServizi.map(sv=>sv.sede_id))].map(id=>contiSedeDi(id)));
     if(giro !== incassiGiro || vista !== "incassi") return;
 
-    // tendine «dal / al»: le date di tutte le giornate; si tiene la scelta se c'è ancora
+    /* tendine «dal / al»: le date di tutte le giornate. 22 dic: si tiene solo quello che è stato
+       scelto A MANO. Prima «al» restava all'ultimo giorno della sede guardata prima (o di ieri),
+       e i totali della sede nuova uscivano tagliati senza dirlo. Se quel giorno qui non c'è, si
+       prende il più vicino dentro il periodo. */
     const date = [...new Set(incassiServizi.map(sv=>sv.data_servizio))];
-    const dal = $("selDal").value, al = $("selAl").value;
-    const opz = date.map(d=>`<option value="${d}">${dataCorta(d)}</option>`).join("");
+    let dal = periodo.dal ? date.find(d=>d >= periodo.dal) : date[0];
+    let al  = periodo.al  ? date.filter(d=>d <= periodo.al).pop() : date[date.length-1];
+    const vuoto = !dal || !al || dal > al;               // in quel periodo qui non si è mai lavorato
+    if(vuoto){ dal = date[0]; al = date[date.length-1]; }
+    $("hSub").textContent = "sola lettura · incassi totali" + (vuoto ? " (niente nel periodo scelto: ecco tutto)" : "");
+    const quest = String(new Date().getFullYear());
+    const opz = date.map(d=>`<option value="${d}">${dataCorta(d)}${d.startsWith(quest) ? "" : "/"+d.slice(2,4)}</option>`).join("");
     $("selDal").innerHTML = opz; $("selAl").innerHTML = opz;
-    $("selDal").value = date.includes(dal) ? dal : date[0];
-    $("selAl").value  = date.includes(al)  ? al  : date[date.length-1];
+    $("selDal").value = dal; $("selAl").value = al;
     disegnaIncassi();
   }catch(err){
     console.error(err);
     if(giro === incassiGiro) avviso("Errore nel caricare gli incassi: "+(err.message||err), true);
   }
+}
+
+/* «dal» e «al» scelti a mano. Se si incrociano, l'altra casella si sposta sullo stesso giorno
+   (così per vedere un giorno solo basta poco, e le caselle dicono sempre quello che si vede). */
+const periodo = {dal:"", al:""};
+function periodoScelto(quale){
+  const D = $("selDal"), A = $("selAl");
+  if(D.value > A.value){ if(quale === "dal") A.value = D.value; else D.value = A.value; }
+  // il primo e l'ultimo giorno dell'elenco vogliono dire «dall'inizio» e «fino a oggi»
+  periodo.dal = D.selectedIndex === 0 ? "" : D.value;
+  periodo.al  = A.selectedIndex === A.options.length-1 ? "" : A.value;
+  disegnaIncassi();
 }
 
 /* un giorno: le righe del report giornata ridotte a numeri, come le conta calcolaConti */
@@ -616,8 +680,7 @@ function riassuntoGiorno(sv, righe, k){
 
 function disegnaIncassi(){
   if(vista !== "incassi") return;
-  let dal = $("selDal").value, al = $("selAl").value;
-  if(dal > al){ const t = dal; dal = al; al = t; }       // scelte al contrario: si capisce lo stesso
+  const dal = $("selDal").value, al = $("selAl").value;
   const nomeDi = id => { const s = sedi.find(x=>String(x.id)===String(id)); return s ? s.nome : "?"; };
   const perSede = {};
   incassiServizi.forEach(sv=>{
@@ -630,11 +693,12 @@ function disegnaIncassi(){
     const k = contiDelleSedi[id] || null;
     const giorni = perSede[id].map(sv=>riassuntoGiorno(sv, giornateLette[sv.id], k));
     const tot = c => giorni.reduce((a,g)=>a+g[c], 0);
-    return { sede: nomeDi(id), k, giorni, dal, al,
+    return { sede: nomeDi(id), sedeId: id, servizi: perSede[id], k, giorni, dal, al,
              tot: {stampe: tot("stampe"), omaggi: tot("omaggi"), scarti: tot("scarti"), vendute: tot("vendute"), file: tot("file")},
              contiTot: k ? calcolaConti(giorni.flatMap(g=>g.base), k, null) : null };
   }).sort((a,b)=>a.sede.localeCompare(b.sede));
 
+  aggiornaSeparati();
   if(!mostratiIncassi.length){ avviso("Nessuna giornata con rulli in questo periodo."); $("piede").textContent = ""; return; }
   $("corpo").innerHTML = mostratiIncassi.map(riquadroIncassi).join("");
   $("piede").textContent = "aggiornato alle " +
@@ -763,13 +827,99 @@ function salvaPdfIncassi(){
   scaricaPdf(pdf.byte(), nomeFilePdf(["Incassi", mostratiIncassi.length > 1 ? "tutte_le_sedi" : b0.sede, b0.dal, b0.al]));
 }
 
-function salvaPdf(){
-  if(!mostrati.length){ alert("Non c'è niente da salvare: scegli una giornata."); return; }
-  const blocchi = mostrati.map(m=>({
+/* una giornata di una sede ({sede, data, righe, conti}) come la vuole pdfReport */
+function bloccoPdf(m){
+  return {
     sede: m.sede, giorno: dataLunga(m.data, true), dentro: [], conti: m.conti || null,
     righe: m.righe.map(r=>({lettera:r.lettera, desc:r.desc, foto:r.foto, stampe:stampeGiornata(r), fuori:r.fuori||0,
                             omaggi:r.omaggi||0, scarti:r.scarti||0, file:r.file||0, vendute:venduteRullo(r)}))
-  }));
+  };
+}
+
+/* =====================================================================
+   REPORT SEPARATI (22 dic 2026)
+   Un PDF per ogni report di quello che si sta guardando, tutti in un solo .zip:
+   - vista giorni, «Tutte le sedi»: un PDF per ogni sede di quella data;
+   - vista totali: un PDF per ogni giorno (e ogni sede) fra «dal» e «al».
+   Ogni PDF è identico al Report giornata. Un solo .zip perché i telefoni e Chrome bloccano
+   tanti scaricamenti di fila. Le giornate senza rulli non hanno report. Se una sola lettura
+   non riesce non si scarica niente: meglio riprovare che avere un report mancante o sbagliato.
+   ===================================================================== */
+let separatiInCorso = false;
+function elencoSeparati(){
+  if(vista === "incassi") return mostratiIncassi.flatMap(b=> b.servizi.map(sv=>({
+    sede:b.sede, sedeId:b.sedeId, data:sv.data_servizio, sv, righe:giornateLette[sv.id]})));
+  return mostrati.filter(m=>m.righe.length);
+}
+function aggiornaSeparati(){
+  if(separatiInCorso) return;
+  const e = elencoSeparati();
+  $("barraSeparati").hidden = e.length < 2;       // con un report solo basta il tasto PDF
+  const piuSedi = new Set(e.map(x=>x.sede)).size > 1, piuGiorni = new Set(e.map(x=>x.data)).size > 1;
+  $("btnSeparati").textContent = `⇩ Report separati: ${e.length} PDF, uno per ${piuSedi && piuGiorni ? "sede e per giorno" : piuGiorni ? "giorno" : "sede"}`;
+}
+async function salvaSeparati(){
+  if(separatiInCorso) return;
+  const elenco = elencoSeparati();
+  if(!elenco.length) return;
+  separatiInCorso = true;
+  const b = $("btnSeparati"); b.disabled = true;
+  try{
+    let fatti = 0;
+    const dico = ()=> b.textContent = `Preparo i report… ${fatti} di ${elenco.length}`;
+    dico();
+    const conti = new Map();                      // nella vista giorni i conti ci sono già
+    await aGruppi(elenco, 6, async x=>{
+      conti.set(x, x.sv ? await contiDi(x.sedeId, x.sv, x.righe, true) : x.conti);
+      fatti++; dico();
+    });
+    const usati = new Set();
+    const file = elenco.map(x=>{
+      const base = nomeFilePdf([x.sede, x.data]).slice(0, -4);
+      let nome = base, n = 2;
+      while(usati.has(nome.toLowerCase())) nome = base + "_" + (n++);     // due sedi con lo stesso nome
+      usati.add(nome.toLowerCase());
+      return {nome: nome + ".pdf", byte: pdfReport("Report giornata", [bloccoPdf({...x, conti: conti.get(x)})])};
+    });
+    const date = elenco.map(x=>x.data).sort(), prima = date[0], ultima = date[date.length-1];
+    const nomi = [...new Set(elenco.map(x=>x.sede))];
+    const zip = nomeFilePdf(["separati", nomi.length > 1 ? "tutte_le_sedi" : nomi[0], prima, ultima === prima ? "" : ultima]).slice(0, -4) + ".zip";
+    scaricaPdf(creaZip(file), zip, "application/zip");
+  }catch(err){
+    console.error(err);
+    alert("Non sono riuscito a leggere tutti i report, quindi non ho scaricato niente. Riprova fra poco.\n\n" + (err.message||err));
+  }finally{
+    separatiInCorso = false; b.disabled = false; aggiornaSeparati();
+  }
+}
+
+/* Un .zip senza compressione (i PDF sono già piccoli) e senza librerie. Nomi solo ASCII. */
+function creaZip(file){
+  const tab = Array.from({length:256}, (_,i)=>{ let c = i; for(let k=0;k<8;k++) c = c & 1 ? (c>>>1) ^ 0xEDB88320 : c>>>1; return c>>>0; });
+  const crc = b => { let c = 0xFFFFFFFF; for(let i=0;i<b.length;i++) c = tab[(c ^ b[i]) & 255] ^ (c>>>8); return (c ^ 0xFFFFFFFF)>>>0; };
+  const d = new Date();
+  const ora = d.getHours()<<11 | d.getMinutes()<<5 | d.getSeconds()>>1;
+  const giorno = (d.getFullYear()-1980)<<9 | (d.getMonth()+1)<<5 | d.getDate();
+  const num = (...cv) => { const o = []; for(let i=0;i<cv.length;i+=2) for(let k=0;k<cv[i];k++) o.push((cv[i+1] >>> (8*k)) & 255); return o; };
+  const pezzi = [], indice = []; let pos = 0;
+  const metti = (dove, x) => { const u = Uint8Array.from(x); dove.push(u); return u.length; };
+  file.forEach(f=>{
+    const nome = Array.from(f.nome, c=>c.charCodeAt(0) & 255), L = f.byte.length;
+    const comune = num(2,20, 2,0, 2,0, 2,ora, 2,giorno, 4,crc(f.byte), 4,L, 4,L, 2,nome.length, 2,0);
+    metti(indice, [...num(4,0x02014b50, 2,20), ...comune, ...num(2,0, 2,0, 2,0, 4,0, 4,pos), ...nome]);
+    pos += metti(pezzi, [...num(4,0x04034b50), ...comune, ...nome]);
+    pezzi.push(f.byte); pos += L;
+  });
+  const lung = indice.reduce((a,u)=>a+u.length, 0);
+  metti(indice, num(4,0x06054b50, 2,0, 2,0, 2,file.length, 2,file.length, 4,lung, 4,pos, 2,0));
+  const tutto = [...pezzi, ...indice], out = new Uint8Array(tutto.reduce((a,u)=>a+u.length, 0));
+  let p = 0; tutto.forEach(u=>{ out.set(u, p); p += u.length; });
+  return out;
+}
+
+function salvaPdf(){
+  if(!mostrati.length){ alert("Non c'è niente da salvare: aspetta che la giornata sia caricata."); return; }
+  const blocchi = mostrati.map(bloccoPdf);
   const tutte = blocchi.length > 1 || $("selSede").value === TUTTE;
   const byte = pdfReport(tutte ? "Report per sede" : "Report giornata", blocchi);
   scaricaPdf(byte, nomeFilePdf(tutte ? ["tutte_le_sedi", mostrati[0].data] : [mostrati[0].sede, mostrati[0].data]));
@@ -1009,9 +1159,9 @@ function nomeFilePdf(parti){
   return "Report_" + parti.map(p=>String(p||"").normalize("NFD").replace(/[̀-ͯ]/g,"")
                                    .replace(/[^\w-]+/g,"_").replace(/^_+|_+$/g,"")).filter(Boolean).join("_") + ".pdf";
 }
-function scaricaPdf(byte, nome){
+function scaricaPdf(byte, nome, tipo){
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([byte], {type:"application/pdf"}));
+  a.href = URL.createObjectURL(new Blob([byte], {type: tipo || "application/pdf"}));
   a.download = nome;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href), 10000);
