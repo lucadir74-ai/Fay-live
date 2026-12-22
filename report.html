@@ -98,8 +98,9 @@
     <label for="selDal">dal</label><select id="selDal"></select>
     <label for="selAl">al</label><select id="selAl"></select>
   </div>
-  <div class="barra" id="barraSeparati" hidden>
-    <button id="btnSeparati" style="flex:1" title="Un PDF per ogni report, tutti dentro un solo file .zip"></button>
+  <div class="barra" id="barraSeparati" style="flex-wrap:wrap" hidden>
+    <button id="btnUnico" style="flex:1 0 260px" title="Un solo PDF con dentro il report di ogni giorno, una giornata dopo l'altra" hidden></button>
+    <button id="btnSeparati" style="flex:1 0 260px" title="Un PDF per ogni report, tutti dentro un solo file .zip"></button>
   </div>
 </header>
 
@@ -129,7 +130,7 @@
    "Tutte le sedi" non c'è: lì si guarda una sede alla volta.
    ===================================================================== */
 const CODICE = "smeralda26";          // <-- cambialo quando vuoi
-const VERSIONE = "22 dic 2026 (1)";
+const VERSIONE = "22 dic 2026 (2)";
 
 const SB_URL = "https://uqaddhbayyhudbmqixic.supabase.co";
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVxYWRkaGJheXlodWRibXFpeGljIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUxODE5NDAsImV4cCI6MjEwMDc1Nzk0MH0.KNW8Wo6b3l87cZWEUncaFVgnHYS_RVWx0GwX8B1rY50";
@@ -307,7 +308,8 @@ async function avvia(){
     $("btnIncassi").onclick = ()=> cambiaVista(vista === "incassi" ? "giornate" : "incassi");
     $("selDal").onchange = ()=>periodoScelto("dal");
     $("selAl").onchange  = ()=>periodoScelto("al");
-    $("btnSeparati").onclick = salvaSeparati;
+    $("btnSeparati").onclick = ()=>salvaSeparati(false);
+    $("btnUnico").onclick = ()=>salvaSeparati(true);
   }catch(err){
     console.error(err);
     avviso("Errore nel collegamento: "+(err.message||err), true);
@@ -588,6 +590,7 @@ function cambiaVista(v){
   vista = v;
   const inc = v === "incassi";
   $("btnIncassi").textContent = inc ? "← Giorni" : "€ Totali";
+  $("btnPdf").textContent = inc ? "PDF totale" : "PDF";
   $("selGiornata").hidden = inc;
   $("barraPeriodo").hidden = !inc;
   iniziaGiro(); incassiGiro++;           // un caricamento della vista di prima non deve più scrivere
@@ -856,14 +859,18 @@ function aggiornaSeparati(){
   const e = elencoSeparati();
   $("barraSeparati").hidden = e.length < 2;       // con un report solo basta il tasto PDF
   const piuSedi = new Set(e.map(x=>x.sede)).size > 1, piuGiorni = new Set(e.map(x=>x.data)).size > 1;
+  $("btnUnico").hidden = vista !== "incassi";
+  $("btnUnico").textContent = `⇩ Documento unico: ${e.length} report in un solo PDF`;
   $("btnSeparati").textContent = `⇩ Report separati: ${e.length} PDF, uno per ${piuSedi && piuGiorni ? "sede e per giorno" : piuGiorni ? "giorno" : "sede"}`;
 }
-async function salvaSeparati(){
+/* unico = gli stessi report, ma uno dopo l'altro in un solo PDF (solo nei totali: nella vista
+   giorni lo fa già il tasto PDF) */
+async function salvaSeparati(unico){
   if(separatiInCorso) return;
   const elenco = elencoSeparati();
   if(!elenco.length) return;
   separatiInCorso = true;
-  const b = $("btnSeparati"); b.disabled = true;
+  const b = $(unico ? "btnUnico" : "btnSeparati"); $("btnUnico").disabled = $("btnSeparati").disabled = true;
   try{
     let fatti = 0;
     const dico = ()=> b.textContent = `Preparo i report… ${fatti} di ${elenco.length}`;
@@ -873,6 +880,13 @@ async function salvaSeparati(){
       conti.set(x, x.sv ? await contiDi(x.sedeId, x.sv, x.righe, true) : x.conti);
       fatti++; dico();
     });
+    const date = elenco.map(x=>x.data).sort(), prima = date[0], ultima = date[date.length-1];
+    const nomi = [...new Set(elenco.map(x=>x.sede))];
+    const nomeDi = tipo => nomeFilePdf([tipo, nomi.length > 1 ? "tutte_le_sedi" : nomi[0], prima, ultima === prima ? "" : ultima]);
+    if(unico){
+      scaricaPdf(pdfReport("Report giornata per giornata", elenco.map(x=>bloccoPdf({...x, conti: conti.get(x)}))), nomeDi("unico"));
+      return;
+    }
     const usati = new Set();
     const file = elenco.map(x=>{
       const base = nomeFilePdf([x.sede, x.data]).slice(0, -4);
@@ -881,15 +895,12 @@ async function salvaSeparati(){
       usati.add(nome.toLowerCase());
       return {nome: nome + ".pdf", byte: pdfReport("Report giornata", [bloccoPdf({...x, conti: conti.get(x)})])};
     });
-    const date = elenco.map(x=>x.data).sort(), prima = date[0], ultima = date[date.length-1];
-    const nomi = [...new Set(elenco.map(x=>x.sede))];
-    const zip = nomeFilePdf(["separati", nomi.length > 1 ? "tutte_le_sedi" : nomi[0], prima, ultima === prima ? "" : ultima]).slice(0, -4) + ".zip";
-    scaricaPdf(creaZip(file), zip, "application/zip");
+    scaricaPdf(creaZip(file), nomeDi("separati").slice(0, -4) + ".zip", "application/zip");
   }catch(err){
     console.error(err);
     alert("Non sono riuscito a leggere tutti i report, quindi non ho scaricato niente. Riprova fra poco.\n\n" + (err.message||err));
   }finally{
-    separatiInCorso = false; b.disabled = false; aggiornaSeparati();
+    separatiInCorso = false; $("btnUnico").disabled = $("btnSeparati").disabled = false; aggiornaSeparati();
   }
 }
 

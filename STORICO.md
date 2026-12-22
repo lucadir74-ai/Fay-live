@@ -34,6 +34,10 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 22 dic 2026 (2) - solo report.html
+
+- In «€ Totali» il tasto PDF ora si chiama **«PDF totale»** (è lo stesso documento da data a data di prima) e c'è anche **«⇩ Documento unico»**: i report di tutti i giorni fra «dal» e «al», uno dopo l'altro in un solo PDF.
+
 ### 22 dic 2026 (1) - solo report.html
 
 - Nuovo tasto **«⇩ Report separati»**: un PDF per ogni report, in un solo .zip. Con «Tutte le sedi» e una data: uno per sede. In «€ Totali»: uno per ogni giorno fra «dal» e «al». Le giornate senza rulli non ci sono; se una lettura non riesce non scarica niente e lo dice.
