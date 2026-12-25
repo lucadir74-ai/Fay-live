@@ -34,6 +34,14 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 25 dic 2026 – pagina 25 dic 2026 (1) – lo slideshow riprende da dove era – da provare
+
+- **Dopo una foto mandata sul monitor lo slideshow ripartiva sempre dalla prima schermata, e chi lo stava guardando ricominciava da capo.** Ora riprende dalla schermata a cui era arrivato, comunque ci si torni (Invio, Esc, «+», chiusura della foto, clic sulla scritta in basso, stampa dalla foto aperta), anche se nel frattempo sono entrate foto nuove.
+- Riparte dall'inizio solo con «Riavvia slideshow» / «Trasmetti rullo», riaprendo il monitor, dopo un F5 o cambiando giornata.
+- La stampa non comanda il monitor: le foto affiancate restano finché non si preme Invio o Esc (scelta dell'utente: monitor indipendente dal PC).
+- **Annullando una stampa dalla barra o dalla vista insieme le foto si deselezionavano lo stesso.** Ora restano selezionate, anche se la stampa si ferma per un errore.
+- Provato in Chrome con foto e stampante finte, pagina vecchia e nuova a confronto.
+
 ### 22 dic 2026 (3) - solo report.html – da provare
 
 - Il **turno** si può scrivere e correggere anche dalla pagina report (tasto «✎ Modifica turno» sotto Incasso), solo dal sito e solo per le sedi con i conti accesi. La cassa resta solo in Fay Live. Aggiunge una riga «~giornata» con da:«report»; non cancella niente.
