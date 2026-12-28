@@ -673,7 +673,7 @@
         </div>
         <div class="field"><label>Cornice bianca in stampa</label>
           <label style="font-weight:400"><input type="checkbox" id="evFrameOn" checked> Aggiungi bordo bianco alle stampe</label>
-          <div style="margin-top:6px">Bordo <input type="range" id="evFrameBorder" min="0" max="6" step="0.5" value="2.5" style="width:100%"></div>
+          <div style="margin-top:6px">Bordo <output id="evFrameBorderOut" style="color:var(--muted)">2,5%</output> <input type="range" id="evFrameBorder" min="0" max="6" step="0.5" value="2.5" style="width:100%"></div>
         </div>
         <!-- (29 nov) Solo per le sedi che lo chiedono (es. Christmas): spento di partenza -->
         <div class="field"><label>Report giornata: turno e incasso</label>
@@ -1910,6 +1910,7 @@ setInterval(controllaImpostazioniNuove, 20000);
 // anteprime nel pannello: foto finta + bordo bianco (se acceso) + mascherina della sede, come in stampa
 function renderOverlayPreview(){
   const on = $("evFrameOn").checked, perc = on ? (+$("evFrameBorder").value || 0) : 0;
+  $("evFrameBorderOut").textContent = on ? String(perc).replace(".", ",") + "%" : "spento";
   for(const id of ["pvH","pvV"]){
     const c=$(id), ctx=c.getContext("2d");
     const b = Math.round(Math.min(c.width,c.height) * perc/100);
@@ -10341,7 +10342,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "25 dic 2026 (1)";
+const VERSIONE = "28 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

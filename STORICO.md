@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 28 dic 2026 – pagina 28 dic 2026 (1) – il cursore del bordo mostra il valore – da provare
+
+- Impostazioni della sede (⚙), «Cornice bianca in stampa»: accanto a «Bordo» ora si legge il **valore del cursore** (es. 2,5%), che cambia mentre lo si muove. Togliendo la spunta si legge «spento».
+- Le stampe non cambiano: il bordo è calcolato come prima. Nessun file di `programma` toccato.
+
 ### 25 dic 2026 – pagina 25 dic 2026 (1) – lo slideshow riprende da dove era – da provare
 
 - **Dopo una foto mandata sul monitor lo slideshow ripartiva sempre dalla prima schermata, e chi lo stava guardando ricominciava da capo.** Ora riprende dalla schermata a cui era arrivato, comunque ci si torni (Invio, Esc, «+», chiusura della foto, clic sulla scritta in basso, stampa dalla foto aperta), anche se nel frattempo sono entrate foto nuove.
