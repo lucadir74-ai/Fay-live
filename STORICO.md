@@ -34,6 +34,11 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 28 dic 2026 – pagina 28 dic 2026 (2) – freccette ai lati del cursore del bordo – da provare
+
+- Impostazioni della sede (⚙), «Cornice bianca in stampa»: ai due lati del cursore ci sono le **freccette ◀ ▶**, che cambiano il bordo di mezzo punto a ogni clic (da 0 a 6%). Il cursore funziona come prima.
+- Le stampe non cambiano: il bordo è calcolato come prima. Nessun file di `programma` toccato.
+
 ### 28 dic 2026 – pagina 28 dic 2026 (1) – il cursore del bordo mostra il valore – da provare
 
 - Impostazioni della sede (⚙), «Cornice bianca in stampa»: accanto a «Bordo» ora si legge il **valore del cursore** (es. 2,5%), che cambia mentre lo si muove. Togliendo la spunta si legge «spento».

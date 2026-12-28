@@ -673,7 +673,12 @@
         </div>
         <div class="field"><label>Cornice bianca in stampa</label>
           <label style="font-weight:400"><input type="checkbox" id="evFrameOn" checked> Aggiungi bordo bianco alle stampe</label>
-          <div style="margin-top:6px">Bordo <output id="evFrameBorderOut" style="color:var(--muted)">2,5%</output> <input type="range" id="evFrameBorder" min="0" max="6" step="0.5" value="2.5" style="width:100%"></div>
+          <div style="margin-top:6px">Bordo <output id="evFrameBorderOut" style="color:var(--muted)">2,5%</output>
+            <div style="display:flex;gap:8px;align-items:center;margin-top:4px">
+              <button id="evFrameMeno" type="button" title="Bordo più stretto (mezzo punto)" aria-label="Bordo più stretto">&#9664;&#xFE0E;</button>
+              <input type="range" id="evFrameBorder" min="0" max="6" step="0.5" value="2.5" style="flex:1;min-width:0">
+              <button id="evFramePiu" type="button" title="Bordo più largo (mezzo punto)" aria-label="Bordo più largo">&#9654;&#xFE0E;</button>
+            </div></div>
         </div>
         <!-- (29 nov) Solo per le sedi che lo chiedono (es. Christmas): spento di partenza -->
         <div class="field"><label>Report giornata: turno e incasso</label>
@@ -1549,6 +1554,8 @@ $("evInfoH").oninput = ()=>{ $("evInfoHOut").textContent = $("evInfoH").value + 
 $("evCodePos").onchange = renderOverlayPreview;
 $("evFrameOn").onchange = renderOverlayPreview;
 $("evFrameBorder").oninput = renderOverlayPreview;
+$("evFrameMeno").onclick = ()=>{ $("evFrameBorder").stepDown(); renderOverlayPreview(); };
+$("evFramePiu").onclick = ()=>{ $("evFrameBorder").stepUp(); renderOverlayPreview(); };
 function loadImg(src){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=src; }); }
 
 /* ---------- mascherina: PNG trasparente grande quanto la foto ----------
@@ -10342,7 +10349,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "28 dic 2026 (1)";
+const VERSIONE = "28 dic 2026 (2)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
