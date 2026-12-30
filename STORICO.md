@@ -34,6 +34,15 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 30 dic 2026 – pagina 30 dic 2026 (1) – occhi rossi: pennello piccolo, niente macchia sulla pelle, zoom che si sposta – da provare
+
+- Segnalato da Ersilia: il pennello più piccolo era ancora più grande dell'occhio, prendeva il rosa della pelle e lasciava la macchia; ingrandendo, il viso finiva fuori dallo schermo e non ci si poteva spostare.
+- **Pelle:** Fay Live guarda quanto è rossa la pelle lì intorno e corregge solo quello che è più rosso. Anche col pennello troppo grande la pelle resta com'è.
+- **Pennello:** negli occhi rossi scende fino a 3 (prima 10) e parte da 14. Un **cerchio** sotto il mouse mostra quanto è grande. Occhi rossi e Ritocco ricordano ognuno la propria misura.
+- **Zoom:** la rotella ingrandisce dove sta il mouse, fino a 12 volte (prima 6). La foto ingrandita si sposta **trascinandola** (occhi rossi) o con le **frecce**; nel Ritocco frecce o Maiusc + trascina. Negli occhi rossi la correzione parte quando si rilascia il tasto senza aver trascinato.
+- **Foto tagliate:** Ritocco e Occhi rossi lavoravano in un punto diverso da quello toccato. Corretto.
+- Provato in Chrome con visi disegnati (pelle chiara, arrossata, scura, foto sgranata), pagina vecchia e nuova a confronto. Non provato su foto vere. Nessun file di `programma` toccato.
+
 ### 28 dic 2026 – pagina 28 dic 2026 (2) – freccette ai lati del cursore del bordo – da provare
 
 - Impostazioni della sede (⚙), «Cornice bianca in stampa»: ai due lati del cursore ci sono le **freccette ◀ ▶**, che cambiano il bordo di mezzo punto a ogni clic (da 0 a 6%). Il cursore funziona come prima.

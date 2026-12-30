@@ -247,7 +247,7 @@
     background:rgba(11,14,20,.96);border:1px solid var(--line);
     border-radius:12px;box-shadow:0 18px 40px rgba(0,0,0,.5)}
   #lbRitBar > *{flex:0 0 auto}
-  #lbRitBar[hidden]{display:none}
+  #lbRitBar[hidden], #lbRitBar [hidden]{display:none}
   #lbRitBar .tit{font-size:15px;font-weight:700;color:var(--ink)}
   #lbRitBar .row{display:flex;align-items:center;gap:10px;justify-content:space-between}
   #lbRitBar .row span{font-size:14px;color:var(--muted);min-width:74px}
@@ -259,6 +259,11 @@
   #lightbox.ritocco #lbStage{overflow:hidden}
   #lightbox.ritocco #lbCanvas{cursor:crosshair;touch-action:none}
   #lightbox.ritocco #lbNav{display:none}
+  /* cerchio che mostra quanto è grande il pennello, alla misura vera anche con lo zoom */
+  #ritCerchio{position:absolute;z-index:3;pointer-events:none;border-radius:50%;border:1.5px solid #fff;
+    box-shadow:0 0 0 1.5px rgba(0,0,0,.7);transform:translate(-50%,-50%)}
+  #ritCerchio[hidden]{display:none}
+  #lightbox.ritocco #lbCanvas.trascina{cursor:grabbing}
   #lbCropBar{position:absolute;right:16px;bottom:16px;top:auto;z-index:6;flex-direction:column;gap:10px;padding:15px;
     width:290px;display:flex;max-height:calc(100% - 84px);overflow-y:auto;overscroll-behavior:contain;
     background:rgba(11,14,20,.96);border:1px solid var(--line);
@@ -583,14 +588,14 @@
         <div class="tit" id="ritTit">Ritocco</div>
         <div id="ritPasso"></div>
         <div class="row"><span>Pennello</span><input type="range" id="ritSize" min="10" max="220" step="2" value="60"></div>
-        <div class="row"><span>Zoom</span><input type="range" id="ritZoom" min="1" max="6" step="0.1" value="1"></div>
+        <div class="row"><span>Zoom</span><input type="range" id="ritZoom" min="1" max="12" step="0.1" value="1"></div>
         <label id="ritAdattaRiga"><input type="checkbox" id="ritAdatta" checked> Adatta al colore (correttivo)</label>
         <div class="az">
           <button id="ritSrc">Cambia zona pulita</button>
           <button id="ritUndo">Annulla</button>
           <button id="ritFine" class="primary">Fine</button>
         </div>
-        <span class="hint" id="ritHint">Maiusc + trascina sposta la foto ingrandita · Esc esce dal ritocco</span>
+        <span class="hint" id="ritHint">Rotella: zoom · frecce, o Maiusc + trascina: sposta la foto ingrandita · Esc esce dal ritocco</span>
       </div>
       <div id="lbCropBar" hidden>
         <div class="tit">✂ Taglia</div>
@@ -607,6 +612,7 @@
         <span class="hint">Trascina dentro per spostare, dagli angoli per ridimensionare · il pannello resta aperto dopo Applica</span>
       </div>
       <div id="lbStage"><canvas id="lbCanvas"></canvas>
+        <div id="ritCerchio" hidden></div>
         <div id="lbLoading">Carico la versione nitida…</div>
         <div id="lbNav"><button id="lbPrev">‹</button><button id="lbNext">›</button></div>
       </div>
@@ -6513,13 +6519,53 @@ function ripristinaFoto(p){
    Sui capelli al vento su sfondo movimentato copia il pezzo sbagliato: non è il suo mestiere. */
 const rit = {on:false, sx:0, sy:0, hasSrc:false, ax:0, ay:0,
              giu:false, pan:false, lx:0, ly:0, stroke:null, undo:[], z:1, px:0, py:0,
+             giuOcchi:null, misura:{pennello:60, occhi:14},
              modo:"pennello"};   // "pennello" = toppa · "occhi" = occhi rossi (vedi occhiRossiTocco)
-function ritSize(){ return Math.max(10, Math.round(+$("ritSize").value || 60)); }
+function ritSize(){ return Math.max(rit.modo === "occhi" ? 3 : 10, Math.round(+$("ritSize").value || 60)); }
 function ritPasso(t){ $("ritPasso").textContent = t; }
 function ritTrasforma(){
   const cv = $("lbCanvas");
   cv.style.transform = `translate(${rit.px}px, ${rit.py}px) scale(${rit.z})`;
   cv.style.transformOrigin = "center center";
+  ritCerchio();
+}
+/* (30 dic) ZOOM E SPOSTAMENTO DEL RITOCCO. Prima lo zoom ingrandiva solo il centro della
+   foto e per spostarsi serviva Maiusc: il viso finiva fuori dallo schermo. Ora la rotella
+   ingrandisce nel punto dove c'è il mouse e la foto si sposta anche con le frecce (con gli
+   occhi rossi basta trascinare). Un po' di margine oltre il bordo, così anche un viso
+   nell'angolo si può portare fuori da sotto il pannello. */
+const RIT_ZOOM_MAX = 12;
+function ritLimita(){
+  if(rit.z <= 1.01){ rit.z = 1; rit.px = 0; rit.py = 0; return; }
+  const r = $("lbStage").getBoundingClientRect();
+  const mx = r.width*(rit.z-1)/2 + r.width*0.3, my = r.height*(rit.z-1)/2 + r.height*0.3;
+  rit.px = Math.max(-mx, Math.min(mx, rit.px));
+  rit.py = Math.max(-my, Math.min(my, rit.py));
+}
+/* cx, cy = punto che resta fermo, misurato dal centro dello schermo (0,0 = centro) */
+function ritZoomA(z, cx, cy){
+  const z1 = rit.z, z2 = Math.max(1, Math.min(RIT_ZOOM_MAX, z));
+  rit.px = cx - (cx - rit.px) * (z2 / z1);
+  rit.py = cy - (cy - rit.py) * (z2 / z1);
+  rit.z = z2;
+  ritLimita(); ritTrasforma();
+  $("ritZoom").value = rit.z.toFixed(1);
+}
+function ritSposta(dx, dy){
+  if(rit.z <= 1) return;
+  rit.px += dx; rit.py += dy; ritLimita(); ritTrasforma();
+}
+/* il cerchio del pennello sotto il mouse; senza argomenti lo ridisegna dov'era */
+let ritMouse = null;
+function ritCerchio(e){
+  const el = $("ritCerchio");
+  if(e) ritMouse = {x:e.clientX, y:e.clientY};
+  if(!rit.on || !ritMouse){ el.hidden = true; return; }
+  const cv = $("lbCanvas"), r = cv.getBoundingClientRect(), st = $("lbStage").getBoundingClientRect();
+  const d = Math.max(4, ritSize() * Math.min(r.width / cv.width, r.height / cv.height));
+  el.style.width = el.style.height = d + "px";
+  el.style.left = (ritMouse.x - st.left) + "px"; el.style.top = (ritMouse.y - st.top) + "px";
+  el.hidden = false;
 }
 function ritPrepara(p){
   if(!lbBmp || lbBmpFor !== p.id) return false;
@@ -6561,7 +6607,16 @@ function ritPunto(e){
   const cv = $("lbCanvas"), r = cv.getBoundingClientRect();
   const sc = Math.min(r.width / cv.width, r.height / cv.height);
   const ox = (r.width - cv.width * sc) / 2, oy = (r.height - cv.height * sc) / 2;
-  return { x: (e.clientX - r.left - ox) / sc, y: (e.clientY - r.top - oy) / sc };
+  const q = { x: (e.clientX - r.left - ox) / sc, y: (e.clientY - r.top - oy) / sc };
+  /* foto tagliata: sullo schermo c'è solo il pezzo, lo strato del ritocco è sulla foto
+     intera. Senza questo il tocco finiva in un altro punto (30 dic). */
+  const p = lbPhoto(), k = cropOf(p);
+  if(k && p.ritLayer){
+    const iw = p.ritLayer.width, ih = p.ritLayer.height;
+    q.x += Math.max(0, Math.min(iw - cv.width, Math.round(k.x * iw)));
+    q.y += Math.max(0, Math.min(ih - cv.height, Math.round(k.y * ih)));
+  }
+  return q;
 }
 /* media dei canali su una zona, saltando i pixel trasparenti (bordi della foto) */
 function _media(ctx, x, y, w, h){
@@ -6635,27 +6690,48 @@ function rossezza(r, g, b){
   if(r < 50) return 0;
   return r / (m + 12);                 // 1 = neutro; oltre ~1,6 è rosso deciso
 }
+/* Quanto è "rossa" la pelle lì intorno (30 dic): si guarda una zona più larga del pennello e
+   si prende un valore basso della classifica, così la pupilla non conta. Serve a separare la
+   pupilla dalla pelle rosata, che prima veniva presa e lasciava la macchia grigia. */
+function rossoIntorno(W, x, y, r, cw, ch){
+  const R = Math.max(10, r * 3);
+  const x0 = Math.max(0, Math.floor(x - R)), y0 = Math.max(0, Math.floor(y - R));
+  const x1 = Math.min(cw, Math.ceil(x + R)), y1 = Math.min(ch, Math.ceil(y + R));
+  if(x1 <= x0 || y1 <= y0) return 1;
+  const d = W.getImageData(x0, y0, x1 - x0, y1 - y0).data, v = [];
+  const passo = Math.max(1, Math.floor(d.length / 4 / 4000)) * 4;
+  for(let i = 0; i < d.length; i += passo){
+    const z = rossezza(d[i], d[i+1], d[i+2]);
+    if(z > 0) v.push(z);
+  }
+  if(!v.length) return 1;
+  v.sort((a, b)=> a - b);
+  return Math.max(1, Math.min(1.6, v[Math.floor(v.length * 0.6)]));
+}
 function occhiRossiTocco(x, y){
   const p = lbPhoto(); if(!p || !p.ritLayer) return 0;
   const W = p.ritWork.getContext("2d", {willReadFrequently:true});
   const L = p.ritLayer.getContext("2d", {willReadFrequently:true});
   const cw = p.ritWork.width, ch = p.ritWork.height;
-  const r = Math.max(4, ritSize() / 2);
+  const r = Math.max(1.5, ritSize() / 2);
   const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
   const x1 = Math.min(cw, Math.ceil(x + r)), y1 = Math.min(ch, Math.ceil(y + r));
   const w = x1 - x0, h = y1 - y0;
   if(w < 3 || h < 3) return 0;
   const img = W.getImageData(x0, y0, w, h), d = img.data;
   const dentro = (i, j)=> Math.hypot(x0 + i + 0.5 - x, y0 + j + 0.5 - y) <= r;
-  const SOGLIA = 1.45;
+  const pelle = rossoIntorno(W, x, y, r, cw, ch);
+  const SOGLIA = Math.max(1.45, pelle + 0.15);      // più rosso della pelle, non solo rosso
   // seme: il pixel più rosso vicino al tocco (metà del cerchio), così basta toccare circa
   let seme = -1, best = SOGLIA;
   for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){
-    if(Math.hypot(x0 + i + 0.5 - x, y0 + j + 0.5 - y) > r * 0.6) continue;
+    if(Math.hypot(x0 + i + 0.5 - x, y0 + j + 0.5 - y) > Math.max(1.5, r * 0.6)) continue;
     const k = (j*w + i) * 4, z = rossezza(d[k], d[k+1], d[k+2]);
     if(z > best){ best = z; seme = j*w + i; }
   }
   if(seme < 0) return 0;
+  // confine della macchia: a metà strada fra il rosso della pelle e quello della pupilla
+  const confine = Math.max(SOGLIA * 0.85, pelle + (Math.min(best, 3) - pelle) * 0.4);
   // macchia rossa collegata al seme, dentro il cerchio
   const segno = new Uint8Array(w*h);
   const coda = [seme]; segno[seme] = 1;
@@ -6667,15 +6743,16 @@ function occhiRossiTocco(x, y){
       const n = b*w + a;
       if(segno[n] || !dentro(a, b)) continue;
       const k = n * 4;
-      if(rossezza(d[k], d[k+1], d[k+2]) < SOGLIA * 0.85) continue;
+      if(rossezza(d[k], d[k+1], d[k+2]) < confine) continue;
       segno[n] = 1; coda.push(n);
     }
   }
-  // un pixel di bordo sfumato, così non resta l'alone rosso intorno alla pupilla
-  for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){
+  // due giri di bordo sfumato, solo dove è più rosso della pelle: toglie l'alone alla pupilla
+  for(let giro = 1; giro <= 2; giro++) for(let j = 0; j < h; j++) for(let i = 0; i < w; i++){
     const n = j*w + i; if(segno[n]) continue;
-    if((i > 0 && segno[n-1] === 1) || (i < w-1 && segno[n+1] === 1) ||
-       (j > 0 && segno[n-w] === 1) || (j < h-1 && segno[n+w] === 1)) segno[n] = 2;
+    if(rossezza(d[n*4], d[n*4+1], d[n*4+2]) <= pelle + 0.03) continue;
+    if((i > 0 && segno[n-1] === giro) || (i < w-1 && segno[n+1] === giro) ||
+       (j > 0 && segno[n-w] === giro) || (j < h-1 && segno[n+w] === giro)) segno[n] = giro + 1;
   }
   // per Annulla: come erano strato e foto di lavoro prima del tocco
   const prima = { x:x0, y:y0, s:0, l: L.getImageData(x0, y0, w, h), o: W.getImageData(x0, y0, w, h) };
@@ -6685,8 +6762,8 @@ function occhiRossiTocco(x, y){
     if(!segno[n]) continue;
     const k = n * 4, R = d[k], G = d[k+1], B = d[k+2];
     const z = rossezza(R, G, B);
-    let forza = Math.max(0, Math.min(1, (z - 1.05) / 0.6));   // rosso pieno → tutto, rosato → poco
-    if(segno[n] === 2) forza *= 0.5;
+    // dentro la macchia tutto; sul bordo solo quanto è più rosso della pelle (pelle = zero)
+    const forza = segno[n] === 1 ? 1 : Math.max(0, Math.min(1, (z - pelle) / (confine - pelle)));
     if(forza <= 0) continue;
     const nuovoR = Math.min(R, (G + B) / 2);                  // via il rosso, resta la luce
     const scura = 1 - 0.18 * forza;                           // pupilla un filo più scura
@@ -6705,21 +6782,22 @@ function occhiRossiTocco(x, y){
   return toccati;
 }
 function ritModo(modo){
+  const occhi = modo === "occhi", sz = $("ritSize");
   rit.modo = modo;
-  const occhi = modo === "occhi";
+  sz.min = occhi ? 3 : 10; sz.max = occhi ? 80 : 220; sz.step = occhi ? 1 : 2;
+  sz.value = rit.misura[modo];                 // ogni strumento ricorda la sua misura
   $("ritTit").textContent = occhi ? "👁 Occhi rossi" : "Ritocco";
   $("ritSrc").hidden = occhi;
   $("ritAdattaRiga").hidden = occhi;
   $("ritHint").textContent = occhi
-    ? "Pennello: poco più grande dell'occhio · ingrandisci con Zoom per i visi piccoli · Esc per uscire"
-    : "Maiusc + trascina sposta la foto ingrandita · Esc esce dal ritocco";
+    ? "Rotella: zoom dove sei col mouse · trascina, o frecce: sposta la foto · il cerchio deve coprire l'occhio · Esc per uscire"
+    : "Rotella: zoom · frecce, o Maiusc + trascina: sposta la foto ingrandita · Esc esce dal ritocco";
 }
 function entraOcchiRossi(){
   entraRitocco();
   if(!rit.on) return;
   ritModo("occhi");
-  if(+$("ritSize").value > 80) $("ritSize").value = 40;      // un occhio, non mezza faccia
-  ritPasso("Tocca al centro di ogni occhio rosso. Se sbagli: Annulla.");
+  ritPasso("Ingrandisci il viso con la rotella, poi tocca al centro di ogni occhio rosso. Se sbagli: Annulla.");
 }
 function entraRitocco(){
   ritModo("pennello");
@@ -6729,6 +6807,8 @@ function entraRitocco(){
   if(!lbBmp || lbBmpFor !== p.id){ toast("Aspetta che la foto sia caricata"); return; }
   if(!ritPrepara(p)) return;
   zoomVistaAzzera();               // il ritocco ha il suo zoom: si parte dalla foto intera
+  // il cursore esce dalla casella del codice: lì le frecce cambierebbero foto
+  if(document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   rit.on = true; rit.hasSrc = false; rit.undo = []; rit.z = 1; rit.px = 0; rit.py = 0;
   $("ritZoom").value = 1; ritTrasforma();
   $("lbRitBar").hidden = false;
@@ -6737,7 +6817,8 @@ function entraRitocco(){
 }
 function esciRitocco(){
   if(!rit.on) return;
-  rit.on = false; rit.giu = false; rit.pan = false;
+  rit.on = false; rit.giu = false; rit.pan = false; rit.giuOcchi = null; ritMouse = null;
+  $("lbCanvas").classList.remove("trascina");
   const p = lbPhoto();
   ritSalva(p);
   rit.undo = [];
@@ -6756,13 +6837,15 @@ function ritLibera(p){
     if(!rit.on) return;
     e.preventDefault(); e.stopPropagation();
     if(e.shiftKey){ rit.pan = true; rit.lx = e.clientX; rit.ly = e.clientY; cv.setPointerCapture(e.pointerId); return; }
-    const q = ritPunto(e);
     if(rit.modo === "occhi"){
-      const n = occhiRossiTocco(q.x, q.y);
-      if(n){ ridisegnaFotoAperta(); monitorFollow(); ritPasso("Fatto. Tocca l'altro occhio, oppure Fine."); }
-      else toast("Qui non trovo rosso: tocca più al centro dell'occhio, o ingrandisci il pennello");
+      // si decide quando si rilascia: fermo = corregge l'occhio, trascinato = sposta la foto
+      if(e.button) return;
+      rit.giuOcchi = {x:e.clientX, y:e.clientY, mosso:false};
+      rit.lx = e.clientX; rit.ly = e.clientY;
+      cv.setPointerCapture(e.pointerId);
       return;
     }
+    const q = ritPunto(e);
     if(!rit.hasSrc){
       rit.sx = q.x; rit.sy = q.y; rit.hasSrc = true;
       ritPasso("2 · Ora passa il pennello sul difetto. Se sbagli: Annulla.");
@@ -6778,9 +6861,12 @@ function ritLibera(p){
   });
   cv.addEventListener("pointermove", e=>{
     if(!rit.on) return;
-    if(rit.pan){
-      rit.px += e.clientX - rit.lx; rit.py += e.clientY - rit.ly;
-      rit.lx = e.clientX; rit.ly = e.clientY; ritTrasforma(); return;
+    ritCerchio(e);
+    const g = rit.giuOcchi;
+    if(g && !g.mosso && Math.hypot(e.clientX - g.x, e.clientY - g.y) > 6){ g.mosso = true; cv.classList.add("trascina"); }
+    if(rit.pan || (g && g.mosso)){
+      ritSposta(e.clientX - rit.lx, e.clientY - rit.ly);
+      rit.lx = e.clientX; rit.ly = e.clientY; return;
     }
     if(!rit.giu) return;
     const q = ritPunto(e);
@@ -6793,6 +6879,14 @@ function ritLibera(p){
   const su = e=>{
     if(!rit.on) return;
     if(rit.pan){ rit.pan = false; return; }
+    if(rit.giuOcchi){
+      const g = rit.giuOcchi; rit.giuOcchi = null; cv.classList.remove("trascina");
+      if(g.mosso || e.type === "pointercancel") return;
+      const q = ritPunto({clientX:g.x, clientY:g.y});
+      if(occhiRossiTocco(q.x, q.y)){ ridisegnaFotoAperta(); monitorFollow(); ritPasso("Fatto. Tocca l'altro occhio, oppure Fine."); }
+      else toast("Qui non trovo rosso: tocca più al centro dell'occhio, o ingrandisci il pennello");
+      return;
+    }
     if(!rit.giu) return;
     rit.giu = false;
     if(rit.stroke && rit.stroke.length){
@@ -6804,14 +6898,18 @@ function ritLibera(p){
   };
   cv.addEventListener("pointerup", su);
   cv.addEventListener("pointercancel", su);
-  cv.addEventListener("wheel", e=>{
+  cv.addEventListener("pointerleave", ()=>{ ritMouse = null; ritCerchio(); });
+  $("lbStage").addEventListener("wheel", e=>{
     if(!rit.on) return;
     e.preventDefault();
-    rit.z = Math.max(1, Math.min(6, rit.z * (e.deltaY < 0 ? 1.15 : 1/1.15)));
-    if(rit.z === 1){ rit.px = 0; rit.py = 0; }
-    $("ritZoom").value = rit.z.toFixed(1);
-    ritTrasforma();
+    if(!e.deltaY) return;
+    const r = $("lbStage").getBoundingClientRect();
+    // pizzico del touchpad (rotella + Ctrl): passi piccoli e continui; rotella: a scatti
+    const f = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : (e.deltaY < 0 ? 1.15 : 1/1.15);
+    ritZoomA(rit.z * f, e.clientX - (r.left + r.width/2), e.clientY - (r.top + r.height/2));
   }, {passive:false});
+  // dopo un cursore le frecce devono spostare la foto, non il cursore
+  for(const id of ["ritSize", "ritZoom"]) $(id).addEventListener("change", ()=> $(id).blur());
 })();
 $("lbRitocco").onclick = ()=>{ $("lbMenu").hidden = true; entraRitocco(); };
 $("lbOcchi").onclick = ()=>{ $("lbMenu").hidden = true; entraOcchiRossi(); };
@@ -6830,7 +6928,8 @@ $("lbRipristina").onclick = ()=>{
   $("adjNote").textContent = "";
   toast(p.code + " ripristinata come l'originale");
 };
-$("ritZoom").oninput = ()=>{ rit.z = +$("ritZoom").value; if(rit.z===1){ rit.px=0; rit.py=0; } ritTrasforma(); };
+$("ritSize").oninput = ()=>{ rit.misura[rit.modo] = +$("ritSize").value; };
+$("ritZoom").oninput = ()=> ritZoomA(+$("ritZoom").value, 0, 0);
 
 /* =====================================================================
    TAGLIO — ritagliare la foto e stampare solo il pezzo che serve
@@ -8072,7 +8171,9 @@ addEventListener("keydown", e=>{
   }
   if(lbOpen && rit.on){
     if(e.key==="Escape"){ e.preventDefault(); esciRitocco(); }
-    return;                       // durante il ritocco frecce, spazio e invio restano fermi
+    const v = {ArrowLeft:[80,0], ArrowRight:[-80,0], ArrowUp:[0,80], ArrowDown:[0,-80]}[e.key];
+    if(v){ e.preventDefault(); ritSposta(v[0], v[1]); }   // le frecce spostano la foto ingrandita
+    return;                       // durante il ritocco spazio e invio restano fermi
   }
   if(lbOpen){
     if(e.key==="ArrowRight") $("lbNext").click();
@@ -10349,7 +10450,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "28 dic 2026 (2)";
+const VERSIONE = "30 dic 2026 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o
