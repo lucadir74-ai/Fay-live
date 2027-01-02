@@ -323,7 +323,7 @@
   dialog{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:22px;max-width:460px}
   /* Scelta copie: piccola e vicina al tasto Stampa, in alto a destra. Al centro dello
      schermo era lontanissima dal tasto appena premuto e copriva la foto. */
-  #copDlg{max-width:300px;padding:14px;margin:0;position:fixed;right:18px;top:96px;left:auto}
+  #copDlg{max-width:300px;padding:14px;margin:0;position:fixed;right:18px;top:96px;left:auto;max-height:calc(100vh - 104px)}
   /* La lista "Da stampare" si costruisce mentre si scorre la griglia: era una finestra
      modale, quindi ogni foto aggiunta la chiudeva e bisognava riaprirla. Ora è un
      pannello a lato, aperto finché non lo si chiude, che si aggiorna da solo. */
@@ -334,6 +334,18 @@
   #pqDlg h3{margin-bottom:8px}
   #pqDlg #pqList{flex:1}
   #copDlg::backdrop{background:rgba(0,0,0,.35)}
+  /* (2 gen) quante foto stanno per uscire: arancione quando sono più di una */
+  #copTitolo{font-size:20px;font-weight:600;text-align:center;border-radius:8px;padding:10px;margin-bottom:12px;background:var(--surface2)}
+  #copTitolo.tante{background:#FF9A4D;color:#2B1200}
+  #copFoto{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;padding:7px 7px 0 0;max-height:max(100px,calc(100vh - 560px));overflow-y:auto}
+  #copFoto .cf{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px}
+  #copFoto .cfi{object-fit:cover;border-radius:6px;background:var(--surface2);border:1px solid var(--line)}
+  #copFoto .cfc{font:600 10.5px var(--mono);color:var(--muted)}
+  #copFoto .cf.vecchia .cfi{border:2px solid #FF9A4D}
+  #copFoto .cf.vecchia .cfc{color:#FF9A4D}
+  #copFoto .cfx{position:absolute;top:-7px;right:-7px;width:22px;height:22px;padding:0;border-radius:50%;
+    background:var(--danger);border-color:var(--danger);color:#fff;font-size:12px;line-height:1}
+  #copVecchie{color:#FF9A4D;font-size:12px;line-height:1.4;margin-bottom:10px}
   /* Il report della giornata è una tabella: nei 460px standard le colonne si accavallavano. */
   /* UNA sola barra di scorrimento: il riquadro interno aveva la sua e il dialogo, cresciuto
      con le sezioni nuove, si era messo a scorrere a sua volta. Ora scorre solo il corpo. */
@@ -1084,9 +1096,10 @@
 </dialog>
 
 <dialog id="copDlg" tabindex="-1">
-  <h3 style="margin-bottom:4px;font-size:16px">Quante copie?</h3>
-  <p class="hint" style="margin-bottom:10px;font-size:12px">Impostale qui, non nella finestra di Windows.</p>
-  <div id="copFoto" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
+  <div id="copTitolo"></div>
+  <div id="copFoto"></div>
+  <p id="copVecchie" hidden></p>
+  <h3 id="copQuante" style="margin-bottom:6px;font-size:14px" title="Impostale qui, non nella finestra di Windows.">Quante copie?</h3>
   <div id="copBox" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px"></div>
   <label title="Solo per questa stampa: esce la foto con la cornice bianca ma senza mascherina/logo. Tasto L" style="display:flex;align-items:center;gap:6px;font-size:13px;margin-bottom:10px;cursor:pointer">
     <input type="checkbox" id="copNoLogo"> Senza logo (solo questa stampa)
@@ -5661,35 +5674,62 @@ async function originalReady(p){
    Impostandole qui il lavoro di stampa contiene gia' 3 pagine e il contatore e' giusto. */
 /* LE FOTO CHE STAI STAMPANDO (29 nov): in piccolo in cima alla finestra delle copie, col
    codice sotto, per vedere a colpo d'occhio cosa sta per uscire. Le miniature sono quelle
-   della griglia (niente da scaricare). Oltre 10 foto si scrive "+N". */
-function miniatureCopie(set){
+   della griglia (niente da scaricare).
+   (2 gen) Si vedono TUTTE (prima oltre 10 si scriveva "+N"): se sono tante il riquadro scorre.
+   Bordo arancione = già selezionata prima dell'ultima stampa; la ✕ la toglie da questa stampa. */
+function miniatureCopie(set, vecchie, togli){
   const box = $("copFoto"); if(!box) return;
+  const pos = box.scrollTop;
   box.innerHTML = "";
-  if(!set || !set.length){ box.hidden = true; return; }
-  box.hidden = false;
-  const MAX = 10, tante = set.length > MAX;
+  box.hidden = !set.length;
   const lato = set.length <= 3 ? 74 : set.length <= 6 ? 58 : 46;
-  set.slice(0, tante ? MAX-1 : MAX).forEach(p=>{
+  set.forEach(p=>{
     const d = document.createElement("div");
-    d.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:2px";
+    d.className = "cf" + (vecchie.has(p.id) ? " vecchia" : "");
     const f = document.createElement(p.thumb ? "img" : "div");
-    f.style.cssText = `width:${lato}px;height:${lato}px;object-fit:cover;border-radius:6px;background:var(--surface2);border:1px solid var(--line)`;
+    f.className = "cfi"; f.style.width = f.style.height = lato + "px";
     if(p.thumb) f.src = p.thumb;
     const c = document.createElement("span");
-    c.textContent = p.code; c.style.cssText = "font:600 10.5px var(--mono);color:var(--muted)";
-    d.append(f, c); box.append(d);
+    c.className = "cfc"; c.textContent = p.code;
+    d.append(f, c);
+    if(set.length > 1){                       // l'ultima rimasta non si toglie: c'è Annulla
+      const x = document.createElement("button");
+      x.className = "cfx"; x.textContent = "✕"; x.title = "Non stampare " + p.code;
+      x.setAttribute("aria-label", x.title);
+      x.onclick = ()=> togli(p);
+      d.append(x);
+    }
+    box.append(d);
   });
-  if(tante){
-    const r = document.createElement("div");
-    r.textContent = "+" + (set.length - (MAX-1));
-    r.style.cssText = `width:${lato}px;height:${lato}px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px dashed var(--line);color:var(--muted);font-weight:700`;
-    box.append(r);
-  }
+  box.scrollTop = pos;
 }
-function chiediCopie(preimpostato, set){
+/* (2 gen) FOTO RIMASTE SELEZIONATE DA PRIMA. Al Christmas uscivano foto non richieste: si sceglie
+   un gruppo per il monitor, si stampa una foto sola da quella aperta, le altre restano
+   selezionate ed escono con la stampa dopo. Qui si segna l'ora dell'ultima stampa partita da
+   questo PC: le foto selezionate prima di allora si fanno notare nella finestra delle copie. */
+let ultimaStampaIl = 0;
+function selezionatePrima(set){
+  if(!ultimaStampaIl || set.length < 2) return new Set();
+  aggiornaOreSel();
+  return new Set(set.filter(p=> oreSel.has(p.id) && oreSel.get(p.id) < ultimaStampaIl).map(p=>p.id));
+}
+/* Risponde {n: copie, set: foto da stampare} oppure null se si annulla. */
+function chiediCopie(preimpostato, set, vecchie){
   return new Promise(res=>{
     const dlg=$("copDlg"), box=$("copBox");
-    miniatureCopie(set);
+    set = set.slice();                       // la ✕ toglie da qui, non dalla selezione
+    const togli = p =>{ if(set.length < 2) return; set = set.filter(x=>x!==p); mostraFoto(); disegna(); };
+    const mostraFoto = ()=>{
+      miniatureCopie(set, vecchie, togli);
+      $("copTitolo").textContent = "Stai stampando " + set.length + " foto";
+      $("copTitolo").classList.toggle("tante", set.length > 1);
+      $("copQuante").textContent = set.length > 1 ? "Quante copie di ogni foto?" : "Quante copie?";
+      const v = set.filter(p=>vecchie.has(p.id)).length, nota = $("copVecchie");
+      nota.hidden = !v;
+      nota.textContent = (v === 1 ? "La foto in arancione era già selezionata" : "Le " + v + " foto in arancione erano già selezionate")
+        + " prima dell'ultima stampa." + (set.length > 1 ? " Con la ✕ " + (v === 1 ? "la togli." : "le togli.") : "");
+    };
+    mostraFoto();
     /* SENZA LOGO (6 dic): vale solo per la stampa di adesso. Ogni volta che la finestra si
        apre la casella riparte spenta, così non si dimentica accesa per le stampe dopo. */
     const noLogo = $("copNoLogo"); if(noLogo) noLogo.checked = false;
@@ -5711,8 +5751,9 @@ function chiediCopie(preimpostato, set){
       const piu=document.createElement("button"); piu.textContent="+";
       piu.style.cssText="min-width:34px;padding:8px 0;font-size:16px";
       piu.onclick=()=>{ n=Math.min(20,n+1); disegna(); };
-      const ok=document.createElement("button"); ok.textContent="Stampa "+n;
-      ok.style.cssText="background:var(--accent);color:#000;font-weight:700;padding:8px 14px;font-size:14px";
+      const ok=document.createElement("button"); // (2 gen) prima diceva "Stampa 1" anche con 4 foto: era il numero delle copie
+      ok.textContent = "Stampa " + set.length + " foto" + (n>1 ? " × " + n + " copie = " + set.length*n + " fogli" : "");
+      ok.style.cssText="flex:1 0 100%;background:var(--accent);color:#000;font-weight:700;padding:10px 8px;font-size:"+(n>1?14:16)+"px";
       ok.onclick=()=>finita(n);
       box.append(meno,val,piu,ok);
       // i tasti vengono ridisegnati: il fuoco torna al dialogo, così Invio e i numeri da tastiera continuano a funzionare
@@ -5720,14 +5761,14 @@ function chiediCopie(preimpostato, set){
     };
     disegna();
     /* I tasti 1-5 (e i numeri da tastiera) SCELGONO le copie e basta: la stampa parte solo
-       col tasto "Stampa N" o con Invio, così un clic sbagliato sul numero non manda niente
+       col tasto "Stampa … foto" o con Invio, così un clic sbagliato sul numero non manda niente
        in stampa. Col cliente davanti si stampa a raffica: Invio conferma senza andare col
        mouse sul tasto, Esc annulla.
        Prima Esc chiudeva la finestra senza rispondere e la stampa restava appesa. */
     let chiuso = false;
     const finita = v =>{ if(chiuso) return; chiuso = true;
       dlg.removeEventListener("keydown", tasti); dlg.removeEventListener("cancel", annulla);
-      try{ dlg.close(); }catch(_){} res(v); };
+      try{ dlg.close(); }catch(_){} res(v ? {n:v, set} : null); };
     const annulla = e =>{ e.preventDefault(); finita(0); };
     const tasti = e =>{
       if(e.key === "Enter"){ e.preventDefault(); finita(n); }
@@ -5774,15 +5815,21 @@ function tracciaStampa(da, set){
    restano selezionate e non bisogna risceglierle. */
 async function printPhotos(set, opzioni){
   if(!set.length){ toast("Nessuna foto da stampare"); return false; }
-  const traccia = tracciaStampa((opzioni && opzioni.da) || "?", set);
+  const da = (opzioni && opzioni.da) || "?";
+  let traccia = tracciaStampa(da, set);
   /* Se la richiesta arriva dal tablet le copie le ha gia' scelte il tablet: non si richiede.
      Se la stampa parte da qui, si chiede prima, una volta sola per tutto il gruppo. */
   let conLogo = true;                    // le stampe dal tablet escono sempre col logo
   if(!(opzioni && opzioni.copieGiaDecise)){
     const gia = Math.max(...set.map(p=>Math.max(1, Math.min(20, p.copie||1))));
-    const n = await chiediCopie(gia, set);
-    if(!n) return false;                 // annullato
-    set.forEach(p=>{ p.copie = n; });
+    const scelta = await chiediCopie(gia, set, selezionatePrima(set));
+    if(!scelta) return false;            // annullato
+    if(scelta.set.length < set.length){  // qualcuna tolta con la ✕: da qui in poi non esiste più
+      const tolte = set.filter(p=>!scelta.set.includes(p)).map(p=>p.code);
+      set = scelta.set;
+      traccia = tracciaStampa(da, set) + " · tolte dalla finestra: " + tolte.join(", ");
+    }
+    set.forEach(p=>{ p.copie = scelta.n; });
     conLogo = !($("copNoLogo") && $("copNoLogo").checked);
   }
   const stampa = s => doPrint(s, conLogo, traccia);
@@ -5847,6 +5894,7 @@ async function printPhotos(set, opzioni){
 
 async function doPrint(set, conLogo=true, traccia=""){
   if(!set.length){ toast("Niente da stampare"); return false; }
+  const confermataIl = Date.now();        // vedi selezionatePrima: vale solo se la stampa parte
   /* (6 dic) OGNI STAMPA HA LA SUA FINESTRA. Prima si chiamavano tutte "faylive_print": se si
      lanciava una stampa mentre la precedente stava ancora preparando le foto (originali lenti
      dal PC centrale), Chrome ridava LA STESSA finestra, la svuotava, e la stampa di prima
@@ -5989,6 +6037,7 @@ async function doPrint(set, conLogo=true, traccia=""){
     w.addEventListener("beforeunload", ()=>{ stampaFatta = true; registraStampa(); });
   }catch(_){}
   w.focus(); w.print();
+  ultimaStampaIl = Math.max(ultimaStampaIl, confermataIl);
   // rete di sicurezza: se il browser non manda il segnale, chiudo molto dopo e segno lo stesso
   setTimeout(()=>{ if(!stampaFatta){ closePrintWin(); registraStampa(); } }, 120000);
   // chiudi la foto aperta in grande dopo la stampa
@@ -10450,7 +10499,7 @@ $("btnSyncNow").onclick = ()=>{ toast("Controllo il cloud…"); pullNuoveFoto(tr
    file o su una pagina vecchia?": succede che il file su GitHub sia aggiornato ma il browser
    o Vercel servano ancora quello di prima, e si finisce a discutere di un difetto gia' tolto.
    Va cambiata a ogni consegna. */
-const VERSIONE = "30 dic 2026 (1)";
+const VERSIONE = "2 gen 2027 (1)";
 try{ $("stVersione").textContent = VERSIONE; }catch(_){}
 
 /* PC SEMPRE SVEGLIO FINCHE' FAY LIVE E' APERTO (2 dic). Capitava che un PC (centrale o

@@ -34,6 +34,16 @@ Elenco delle versioni e dei segnalibri: doppio clic su `strumenti\Storico versio
 
 ## Diario
 
+### 2 gen 2027 – pagina 2 gen 2027 (1) – la finestra delle copie dice quante foto stai stampando – da provare
+
+- Dal Christmas: a volte escono foto non richieste. Nel codice non c'è un modo per stampare foto non selezionate; la causa più probabile è questa: si sceglie un gruppo, si stampa una foto sola da quella aperta, **le altre restano selezionate** ed escono con la stampa dopo.
+- La finestra delle copie ora dice in grande **«Stai stampando 4 foto»**, in arancione quando sono più di una. Con una foto sola resta tranquilla.
+- Le foto **già selezionate prima dell'ultima stampa** fatta da quel PC hanno il bordo arancione. La **✕** su una miniatura la toglie da quella stampa; se poi si annulla, la selezione resta com'era.
+- Il tasto dice «Stampa 4 foto» oppure «Stampa 4 foto × 2 copie = 8 fogli». Prima diceva «Stampa 1» anche con 4 foto: era il numero delle copie.
+- Le miniature si vedono tutte (prima oltre 10 compariva «+N»): se sono tante il riquadro scorre. Invio, Esc, numeri e tasto L come prima.
+- Nel registro delle stampe, se si usa la ✕, c'è «tolte dalla finestra: …».
+- Provato in un centrale di prova con foto e stampante finte, compreso il caso del 1° gennaio e lo schermo basso dei portatili. Non provato su una stampante vera. Nessun file di `programma` toccato.
+
 ### 30 dic 2026 – pagina 30 dic 2026 (1) – occhi rossi: pennello piccolo, niente macchia sulla pelle, zoom che si sposta – da provare
 
 - Segnalato da Ersilia: il pennello più piccolo era ancora più grande dell'occhio, prendeva il rosa della pelle e lasciava la macchia; ingrandendo, il viso finiva fuori dallo schermo e non ci si poteva spostare.
